@@ -1,0 +1,63 @@
+# HWLens
+
+A HWiNFO64-style hardware sensor monitor for Linux, written in Rust with egui.
+
+## Features
+
+- **Sensor Status window**: every sensor grouped by device, with **Current / Minimum / Maximum / Average** columns
+  - System memory (physical, virtual, page file)
+  - CPU: per-core clocks and ratios (P-core/E-core aware), per-thread usage, total/max usage
+  - CPU DTS: per-core temperatures, distance to TjMAX, package temperature, thermal throttling
+  - CPU power via RAPL (package, IA cores, GT cores, platform). See *Permissions* below
+  - Embedded controller / ACPI / Super I/O chips (any hwmon device): temperatures, fans, voltages
+  - GPU: Intel (i915/xe) clock and usage; AMD (amdgpu) load, VRAM, temperatures, power
+  - Drives: temperatures plus read/write activity, rates and totals
+  - Network adapters: totals and current rates
+  - Battery: voltage, capacity, charge level, wear level, charge/discharge rate
+- Click a group header to collapse it. Double-click a sensor to open its **graph** in its own window
+- Right-click a sensor to show its graph, rename it, hide it or reset its stats
+- **Reset** button clears Min/Max/Average and the timer
+- **CSV logging** in HWiNFO's format (Date, Time, one column per sensor, device names in the last row)
+- **System Summary** window: CPU (CPUID, cache, features), GPU, motherboard/BIOS, memory, drives, OS
+- **Root sensors** (🔒 button, asks for your password via polkit): a small helper started with `pkexec`
+  adds per-thread **effective clocks** and **core VID** (MSRs), **CPU power** (RAPL), full **NVMe S.M.A.R.T.**
+  (remaining life, host reads/writes, power-on hours, errors) and **memory module details** (SMBIOS).
+  It only answers fixed commands and exits together with HWLens
+- **Alerts**: right-click → *Alert Settings…* to set upper/lower limits. Values out of range turn red and
+  send a desktop notification
+- **System tray**: a HWLens icon (show window, reset, logging, exit) plus right-click → *Show in Tray*
+  to put any sensor's live value in the tray, like HWiNFO
+- **Plasma widget** (*HWLens Sensors*): shows the sensors you mark with right-click → *Show in Plasma Widget*
+- **NVIDIA GPUs** via NVML: temperature, clocks, loads, VRAM, power, fan, PCIe throughput, performance limits
+- **System Information** window (HWiNFO's main window): tree with CPU, motherboard/BIOS, memory modules,
+  PCI bus, video, monitors (EDID), drives and partitions, audio, network, USB and battery
+- Settings: scan interval (100 ms – 10 s), light/dark theme, font size, hidden sensors, log folder.
+  Saved to `~/.config/hwlens/config.json`
+
+## Build & run
+
+```sh
+cargo build --release
+./target/release/hwlens            # sensor window
+./target/release/hwlens --summary  # also open the System Summary
+./target/release/hwlens --info     # also open System Information
+./target/release/hwlens --dump     # print all sensors to the terminal
+```
+
+## Plasma widget
+
+```sh
+kpackagetool6 --type Plasma/Applet --install plasmoid/org.hwlens.sensors   # first time
+kpackagetool6 --type Plasma/Applet --upgrade plasmoid/org.hwlens.sensors   # after changes
+```
+
+Then right-click the panel → *Add Widgets…* → *HWLens Sensors*. HWLens must be running.
+
+## Permissions
+
+CPU power readings (RAPL) are root-only on modern kernels. Either click 🔒 *Root sensors*, or make them
+readable for normal users permanently with:
+
+```sh
+./install-permissions.sh
+```

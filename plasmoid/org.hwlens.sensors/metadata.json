@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "HWLens" }],
+        "Category": "System Information",
+        "Description": "Shows sensors selected in HWLens (right-click a sensor → Show in Plasma Widget)",
+        "Icon": "utilities-system-monitor",
+        "Id": "org.hwlens.sensors",
+        "License": "MIT",
+        "Name": "HWLens Sensors",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
