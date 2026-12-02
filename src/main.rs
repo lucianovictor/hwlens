@@ -24,6 +24,7 @@ fn main() -> eframe::Result {
     }
     let show_summary = std::env::args().any(|a| a == "--summary");
     let show_sysinfo = std::env::args().any(|a| a == "--info");
+    let start_minimized = std::env::args().any(|a| a == "--minimized");
 
     let shared = Arc::new(Mutex::new(collect::Shared::new(cfg.interval_ms)));
     let (tray_tx, tray_rx) = std::sync::mpsc::channel();
@@ -33,7 +34,8 @@ fn main() -> eframe::Result {
             .with_title("HWLens — Sensor Status")
             .with_app_id("hwlens")
             .with_inner_size([820.0, 900.0])
-            .with_min_inner_size([480.0, 300.0]),
+            .with_min_inner_size([480.0, 300.0])
+            .with_icon(Arc::new(eframe::icon_data::from_png_bytes(include_bytes!("../assets/hwlens-256.png")).expect("bundled icon"))),
         ..Default::default()
     };
 
@@ -42,18 +44,30 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| {
             collect::spawn(shared.clone(), cc.egui_ctx.clone(), tray_tx);
-            Ok(Box::new(ui::App::new(shared, cfg, show_summary, show_sysinfo, tray_rx)))
+            Ok(Box::new(ui::App::new(shared, cfg, show_summary, show_sysinfo, start_minimized, tray_rx)))
         }),
     )
 }
 
 /// Prints every sensor to stdout (two polls, 1 s apart, so rates have values).
 fn dump() {
+    // `--dump --root` also starts the privileged helper (asks for the password).
+    let mut helper = if std::env::args().any(|a| a == "--root") {
+        match helper::HelperClient::start() {
+            Ok(h) => Some(h),
+            Err(e) => {
+                eprintln!("root helper failed: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
     let mut c = collect::Collectors::new();
     let mut m = model::Model::new();
-    m.apply(c.poll(None));
+    m.apply(c.poll(helper.as_mut().and_then(|h| h.poll()).as_ref()));
     std::thread::sleep(std::time::Duration::from_secs(1));
-    m.apply(c.poll(None));
+    m.apply(c.poll(helper.as_mut().and_then(|h| h.poll()).as_ref()));
     for g in &m.groups {
         println!("\n[{}]", g.name);
         for s in &g.sensors {
@@ -61,7 +75,19 @@ fn dump() {
             println!("  {:<40} {}", s.label, v);
         }
     }
-    if c.cpu.rapl_denied {
+    if let Some(h) = helper.as_mut() {
+        let dmi = h.dmi().unwrap_or_default();
+        let tree = sysinfo::gather(Some(&dmi), &[]);
+        if let Some(mem) = tree.children.iter().find(|n| n.label == "Memory") {
+            println!("\n[Memory modules (DMI, {} bytes)]", dmi.len());
+            for m in &mem.children {
+                println!("  {}", m.label);
+                for (k, v) in m.props.iter().filter(|(k, _)| !k.starts_with('#')) {
+                    println!("    {k:<22} {v}");
+                }
+            }
+        }
+    } else if c.cpu.rapl_denied {
         println!("\n(RAPL power counters are root-only: CPU power not shown)");
     }
 }

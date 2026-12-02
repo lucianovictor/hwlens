@@ -592,3 +592,101 @@ mod tests {
         assert!(n.children[0].props.iter().any(|(k, v)| k == "Manufacturer" && v == "Samsung"));
     }
 }
+
+// ------------------------------------------------------------------ reports
+
+fn text_node(out: &mut String, n: &Node, depth: usize) {
+    let pad = "  ".repeat(depth);
+    out.push_str(&format!("{pad}{}\n", n.label));
+    let width = n.props.iter().filter(|(k, _)| !k.starts_with('#')).map(|(k, _)| k.chars().count()).max().unwrap_or(0);
+    for (k, v) in &n.props {
+        match k.strip_prefix('#') {
+            Some(title) => out.push_str(&format!("{pad}  [{title}]\n")),
+            None => out.push_str(&format!("{pad}    {k:<width$}  {v}\n")),
+        }
+    }
+    if !n.props.is_empty() {
+        out.push('\n');
+    }
+    for c in &n.children {
+        text_node(out, c, depth + 1);
+    }
+}
+
+/// Plain-text report of the whole tree.
+pub fn to_text(root: &Node) -> String {
+    let mut s = format!(
+        "HWLens System Report\nGenerated {}\n{}\n\n",
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        "=".repeat(60)
+    );
+    text_node(&mut s, root, 0);
+    s
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn html_node(out: &mut String, n: &Node, depth: usize) {
+    let h = (depth + 2).min(6);
+    out.push_str(&format!("<section><h{h}>{} {}</h{h}>\n", n.icon, esc(&n.label)));
+    if !n.props.is_empty() {
+        out.push_str("<table>\n");
+        for (k, v) in &n.props {
+            match k.strip_prefix('#') {
+                Some(t) => out.push_str(&format!("<tr class=sec><th colspan=2>{}</th></tr>\n", esc(t))),
+                None => {
+                    let cls = match v.as_str() {
+                        "Supported" => " class=yes",
+                        "Not Supported" => " class=no",
+                        _ => "",
+                    };
+                    out.push_str(&format!("<tr><td>{}</td><td{cls}>{}</td></tr>\n", esc(k), esc(v)));
+                }
+            }
+        }
+        out.push_str("</table>\n");
+    }
+    for c in &n.children {
+        html_node(out, c, depth + 1);
+    }
+    out.push_str("</section>\n");
+}
+
+/// Self-contained HTML report of the whole tree.
+pub fn to_html(root: &Node) -> String {
+    let mut s = String::from(
+        "<!DOCTYPE html><html><head><meta charset=utf-8><title>HWLens System Report</title><style>\
+         body{font:14px system-ui,sans-serif;margin:2em auto;max-width:960px;color:#1e293b;background:#f8fafc}\
+         h1{color:#1d4ed8}section section{margin-left:1.2em}\
+         table{border-collapse:collapse;width:100%;margin:.4em 0 1em;background:#fff;box-shadow:0 1px 2px #0002}\
+         td,th{padding:3px 10px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}\
+         td:first-child{width:38%;color:#475569}tr.sec th{background:#dbeafe}\
+         .yes{color:#15803d}.no{color:#94a3b8}</style></head><body>",
+    );
+    s.push_str(&format!(
+        "<h1>HWLens System Report</h1><p>Generated {}</p>",
+        chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
+    ));
+    html_node(&mut s, root, 0);
+    s.push_str("</body></html>\n");
+    s
+}
+
+#[cfg(test)]
+mod report_tests {
+    use super::*;
+
+    #[test]
+    fn reports_escape_and_nest() {
+        let mut root = Node::new("🖥", "pc");
+        root.section("General");
+        root.p("Name", "<x>");
+        root.children.push(Node::new("🔲", "CPU"));
+        let t = to_text(&root);
+        assert!(t.contains("  [General]") && t.contains("Name  <x>") && t.contains("\n  CPU\n"));
+        let h = to_html(&root);
+        assert!(h.contains("&lt;x&gt;") && h.contains("<h3>🔲 CPU</h3>"));
+    }
+}

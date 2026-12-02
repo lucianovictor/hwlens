@@ -22,6 +22,10 @@ pub struct Config {
     /// Sensors exported to the Plasma widget, in order.
     pub widget: Vec<String>,
     pub helper_autostart: bool,
+    /// Closing the window minimizes it instead (needs the tray icon).
+    pub close_to_tray: bool,
+    /// Start HWLens (minimized) when logging in.
+    pub autostart: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -56,6 +60,8 @@ impl Default for Config {
             tray_main: true,
             widget: Vec::new(),
             helper_autostart: false,
+            close_to_tray: false,
+            autostart: false,
         }
     }
 }
@@ -86,4 +92,29 @@ impl Config {
     pub fn label<'a>(&'a self, id: &str, default: &'a str) -> &'a str {
         self.renamed.get(id).map(String::as_str).unwrap_or(default)
     }
+}
+
+/// Creates or removes ~/.config/autostart/hwlens.desktop.
+pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
+    let dir = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_default()
+        .join("autostart");
+    let file = dir.join("hwlens.desktop");
+    if !enabled {
+        return match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    }
+    let exe = std::env::current_exe()?;
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(
+        file,
+        format!(
+            "[Desktop Entry]\nType=Application\nName=HWLens\nComment=Hardware sensor monitor\nExec=\"{}\" --minimized\nIcon=hwlens\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+            exe.display()
+        ),
+    )
 }

@@ -27,6 +27,14 @@ fn read_netdev() -> Vec<(String, u64, u64)> {
         .collect()
 }
 
+/// (link quality 0–70, signal level dBm) from /proc/net/wireless.
+fn read_wireless(iface: &str) -> Option<(f64, f64)> {
+    let text = std::fs::read_to_string("/proc/net/wireless").ok()?;
+    let line = text.lines().find(|l| l.trim_start().starts_with(&format!("{iface}:")))?;
+    let f: Vec<f64> = line.split_once(':')?.1.split_whitespace().skip(1).take(2).filter_map(|v| v.trim_end_matches('.').parse().ok()).collect();
+    Some((*f.first()?, *f.get(1)?))
+}
+
 impl Network {
     pub fn new() -> Self {
         let nics = list_dir("/sys/class/net")
@@ -60,6 +68,10 @@ impl Network {
             g.push("ultotal", "Total UP", Unit::MB, Some(tx.saturating_sub(first.1) as f64 / 1048576.0));
             g.push("dlrate", "Current DL rate", Unit::KBps, dl);
             g.push("ulrate", "Current UP rate", Unit::KBps, ul);
+            if let Some((quality, level)) = read_wireless(&n.iface) {
+                g.push("signal", "Signal Strength", Unit::Dbm, Some(level));
+                g.push("quality", "Link Quality", Unit::Percent, Some((quality / 70.0 * 100.0).min(100.0)));
+            }
             out.push(g);
         }
     }

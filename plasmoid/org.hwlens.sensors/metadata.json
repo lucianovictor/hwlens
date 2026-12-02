@@ -4,7 +4,7 @@
         "Authors": [{ "Name": "HWLens" }],
         "Category": "System Information",
         "Description": "Shows sensors selected in HWLens (right-click a sensor → Show in Plasma Widget)",
-        "Icon": "utilities-system-monitor",
+        "Icon": "hwlens",
         "Id": "org.hwlens.sensors",
         "License": "MIT",
         "Name": "HWLens Sensors",

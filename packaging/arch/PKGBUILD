@@ -1,0 +1,34 @@
+# Builds HWLens from this source tree:  cd packaging/arch && makepkg -si
+pkgname=hwlens
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Hardware information and sensor monitor for Linux, in the style of HWiNFO64"
+arch=('x86_64')
+license=('MIT')
+depends=('gcc-libs' 'glibc' 'polkit' 'libnotify' 'hwdata')
+optdepends=('nvidia-utils: NVIDIA GPU sensors'
+            'plasma-workspace: HWLens Sensors Plasma widget')
+makedepends=('cargo')
+options=('!lto' '!debug')
+
+_src="$(realpath "$startdir/../..")"
+
+build() {
+  cd "$_src"
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked
+}
+
+package() {
+  cd "$_src"
+  install -Dm755 "$srcdir/target/release/hwlens"        "$pkgdir/usr/bin/hwlens"
+  install -Dm644 assets/hwlens.desktop                   "$pkgdir/usr/share/applications/hwlens.desktop"
+  install -Dm644 assets/hwlens.svg                       "$pkgdir/usr/share/icons/hicolor/scalable/apps/hwlens.svg"
+  install -Dm644 assets/hwlens-256.png                   "$pkgdir/usr/share/icons/hicolor/256x256/apps/hwlens.png"
+  install -Dm644 assets/hwlens-64.png                    "$pkgdir/usr/share/icons/hicolor/64x64/apps/hwlens.png"
+  install -Dm644 assets/org.hwlens.helper.policy         "$pkgdir/usr/share/polkit-1/actions/org.hwlens.helper.policy"
+  local w="$pkgdir/usr/share/plasma/plasmoids/org.hwlens.sensors"
+  install -Dm644 plasmoid/org.hwlens.sensors/metadata.json         "$w/metadata.json"
+  install -Dm644 plasmoid/org.hwlens.sensors/contents/ui/main.qml  "$w/contents/ui/main.qml"
+  install -Dm644 README.md                               "$pkgdir/usr/share/doc/hwlens/README.md"
+}

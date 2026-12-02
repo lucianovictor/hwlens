@@ -13,6 +13,8 @@ A HWiNFO64-style hardware sensor monitor for Linux, written in Rust with egui.
   - GPU: Intel (i915/xe) clock and usage; AMD (amdgpu) load, VRAM, temperatures, power
   - Drives: temperatures plus read/write activity, rates and totals
   - Network adapters: totals and current rates
+  - CPU C-state residency per core (C0/C1E/C6/C8/C10…), PL1/PL2/PL4 power limits
+  - Wi-Fi signal strength (dBm) and link quality
   - Battery: voltage, capacity, charge level, wear level, charge/discharge rate
 - Click a group header to collapse it. Double-click a sensor to open its **graph** in its own window
 - Right-click a sensor to show its graph, rename it, hide it or reset its stats
@@ -29,10 +31,22 @@ A HWiNFO64-style hardware sensor monitor for Linux, written in Rust with egui.
   to put any sensor's live value in the tray, like HWiNFO
 - **Plasma widget** (*HWLens Sensors*): shows the sensors you mark with right-click → *Show in Plasma Widget*
 - **NVIDIA GPUs** via NVML: temperature, clocks, loads, VRAM, power, fan, PCIe throughput, performance limits
+- **Save Report** (HTML or TXT) of the whole System Information tree
 - **System Information** window (HWiNFO's main window): tree with CPU, motherboard/BIOS, memory modules,
   PCI bus, video, monitors (EDID), drives and partitions, audio, network, USB and battery
+- Start with the system (minimized) and minimize-to-tray on close
 - Settings: scan interval (100 ms – 10 s), light/dark theme, font size, hidden sensors, log folder.
   Saved to `~/.config/hwlens/config.json`
+
+## Install (Arch / CachyOS)
+
+```sh
+cd packaging/arch && makepkg -si
+```
+
+This installs `/usr/bin/hwlens`, the menu entry and icon, the polkit policy (password asked once per
+session, with a HWLens-specific message) and the Plasma widget. If you installed the widget by hand
+before, remove that copy: `kpackagetool6 -t Plasma/Applet -r org.hwlens.sensors`.
 
 ## Build & run
 
@@ -41,6 +55,8 @@ cargo build --release
 ./target/release/hwlens            # sensor window
 ./target/release/hwlens --summary  # also open the System Summary
 ./target/release/hwlens --info     # also open System Information
+./target/release/hwlens --minimized
+./target/release/hwlens --dump --root   # print sensors including the root helper's (asks password)
 ./target/release/hwlens --dump     # print all sensors to the terminal
 ```
 

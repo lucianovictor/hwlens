@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=HWLens
+GenericName=Hardware Monitor
+Comment=Hardware information and sensor monitor (HWiNFO-style)
+Comment[pt_BR]=Informações de hardware e monitor de sensores (estilo HWiNFO)
+Exec=hwlens
+Icon=hwlens
+Terminal=false
+Categories=System;Monitor;
+Keywords=sensors;temperature;hardware;cpu;gpu;fan;smart;hwinfo;
+StartupWMClass=hwlens
+Actions=SystemInfo;Summary;
+
+[Desktop Action SystemInfo]
+Name=System Information
+Name[pt_BR]=Informações do Sistema
+Exec=hwlens --info
+
+[Desktop Action Summary]
+Name=System Summary
+Name[pt_BR]=Resumo do Sistema
+Exec=hwlens --summary
