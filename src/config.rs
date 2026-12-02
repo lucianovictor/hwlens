@@ -26,6 +26,9 @@ pub struct Config {
     pub close_to_tray: bool,
     /// Start HWLens (minimized) when logging in.
     pub autostart: bool,
+    /// Config format version (2 = dark theme became the default).
+    #[serde(default)]
+    pub version: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -48,7 +51,7 @@ impl Default for Config {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         Self {
             interval_ms: 2000,
-            dark: false,
+            dark: true,
             show_hidden: false,
             hidden: BTreeSet::new(),
             renamed: BTreeMap::new(),
@@ -62,6 +65,7 @@ impl Default for Config {
             helper_autostart: false,
             close_to_tray: false,
             autostart: false,
+            version: 2,
         }
     }
 }
@@ -76,7 +80,13 @@ fn path() -> PathBuf {
 
 impl Config {
     pub fn load() -> Self {
-        std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        let mut c: Self = std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        // Configs written before the redesign stored dark=false by default.
+        if c.version < 2 {
+            c.dark = true;
+            c.version = 2;
+        }
+        c
     }
 
     pub fn save(&self) {

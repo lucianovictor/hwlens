@@ -77,3 +77,7 @@ readable for normal users permanently with:
 ```sh
 ./install-permissions.sh
 ```
+
+## Credits
+
+Icons: [Phosphor Icons](https://phosphoricons.com) (MIT, `assets/fonts/Phosphor-LICENSE-MIT.txt`).

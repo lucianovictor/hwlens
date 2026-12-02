@@ -33,8 +33,8 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("HWLens — Sensor Status")
             .with_app_id("hwlens")
-            .with_inner_size([820.0, 900.0])
-            .with_min_inner_size([480.0, 300.0])
+            .with_inner_size([1280.0, 820.0])
+            .with_min_inner_size([900.0, 560.0])
             .with_icon(Arc::new(eframe::icon_data::from_png_bytes(include_bytes!("../assets/hwlens-256.png")).expect("bundled icon"))),
         ..Default::default()
     };
