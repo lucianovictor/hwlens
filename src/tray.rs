@@ -43,7 +43,10 @@ impl ksni::Tray for MainTray {
         "HWLens".into()
     }
     fn icon_name(&self) -> String {
-        "utilities-system-monitor".into()
+        "hwlens".into() // installed by the package; falls back to the pixmap below
+    }
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        app_icon().into_iter().collect()
     }
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip { title: "HWLens".into(), description: self.lines.join("\n"), ..Default::default() }
@@ -63,7 +66,7 @@ impl ksni::Tray for MainTray {
             .into()
         };
         vec![
-            item("Show HWLens", "utilities-system-monitor", TrayCmd::Show),
+            item("Show HWLens", "hwlens", TrayCmd::Show),
             item("Reset Min/Max/Average", "view-refresh", TrayCmd::Reset),
             item("Start/Stop Logging", "media-record", TrayCmd::ToggleLog),
             ksni::MenuItem::Separator,
@@ -119,6 +122,13 @@ impl ksni::Tray for SensorTray {
             .into(),
         ]
     }
+}
+
+/// The bundled 64 px app icon as ARGB32.
+fn app_icon() -> Option<ksni::Icon> {
+    let d = eframe::icon_data::from_png_bytes(include_bytes!("../assets/hwlens-64.png")).ok()?;
+    let data = d.rgba.chunks(4).flat_map(|p| [p[3], p[0], p[1], p[2]]).collect();
+    Some(ksni::Icon { width: d.width as i32, height: d.height as i32, data })
 }
 
 /// Short text that fits in a tray icon.

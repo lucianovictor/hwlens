@@ -22,6 +22,9 @@ struct Core {
     threads: Vec<Thread>,
     temp_path: Option<PathBuf>,
     throttle_prev: Option<u64>,
+    /// cpuidle states of the core's first thread: (name, time file, previous µs)
+    cstates: Vec<(String, PathBuf, Option<u64>)>,
+    cstate_prev_t: Option<Instant>,
 }
 
 struct Rapl {
@@ -42,6 +45,7 @@ pub struct Cpu {
     pkg_throttle_prev: Option<u64>,
     rapl: Vec<Rapl>,
     pub rapl_denied: bool,
+    power_limits: Vec<(&'static str, PathBuf)>,
 }
 
 pub fn cpu_model_name() -> String {
@@ -132,6 +136,12 @@ impl Cpu {
                         threads: vec![Thread { cpu, prev: None, aperf_prev: None }],
                         temp_path: None,
                         throttle_prev: None,
+                        cstates: list_dir(format!("{SYS_CPU}/cpu{cpu}/cpuidle"))
+                            .into_iter()
+                            .filter(|p| file_name(p).starts_with("state"))
+                            .filter_map(|p| Some((read_str(p.join("name"))?, p.join("time"), None)))
+                            .collect(),
+                        cstate_prev_t: None,
                     });
                     kinds.push(hybrid && e_cpus.contains(&cpu) && !p_cpus.contains(&cpu));
                 }
@@ -185,7 +195,21 @@ impl Cpu {
             rapl.push(Rapl { label, zone: file_name(&zone), energy, readable, max_range, prev: None });
         }
 
-        Self { name, cores, total_prev: None, package_temp, tjmax, pkg_throttle_prev: None, rapl, rapl_denied }
+        // Power limits: constraint_N_name is long_term (PL1), short_term (PL2) or peak_power (PL4).
+        let pkg_zone = Path::new("/sys/class/powercap/intel-rapl:0");
+        let power_limits = (0..4)
+            .filter_map(|i| {
+                let label = match read_str(pkg_zone.join(format!("constraint_{i}_name")))?.as_str() {
+                    "long_term" => "PL1 Power Limit",
+                    "short_term" => "PL2 Power Limit",
+                    "peak_power" => "PL4 Power Limit",
+                    _ => return None,
+                };
+                Some((label, pkg_zone.join(format!("constraint_{i}_power_limit_uw"))))
+            })
+            .collect();
+
+        Self { name, cores, total_prev: None, package_temp, tjmax, pkg_throttle_prev: None, rapl, rapl_denied, power_limits }
     }
 
     pub fn poll(&mut self, out: &mut Vec<GroupReading>, helper: Option<&HelperData>) {
@@ -308,11 +332,43 @@ impl Cpu {
             out.push(d);
         }
 
-        // --- Enhanced group: RAPL power ---
+        // --- C-state residency (cpuidle time per state, first thread of each core) ---
+        let mut cs = GroupReading::new("cpu0cstate", format!("CPU [#0]: {}: C-State Residency", self.name));
+        let now = Instant::now();
+        for c in &mut self.cores {
+            let dt_us = c.cstate_prev_t.map(|t| now.duration_since(t).as_secs_f64() * 1e6);
+            c.cstate_prev_t = Some(now);
+            let mut idle_total = 0.0;
+            let mut rows = Vec::new();
+            for (name, path, prev) in &mut c.cstates {
+                let t = read_u64(&*path);
+                let pct = match (t, *prev, dt_us) {
+                    (Some(t), Some(p), Some(dt)) if dt > 0.0 => Some((t.saturating_sub(p) as f64 / dt * 100.0).clamp(0.0, 100.0)),
+                    _ => None,
+                };
+                *prev = t;
+                idle_total += pct.unwrap_or(0.0);
+                if name != "POLL" {
+                    rows.push((format!("{}{}", c.core_id, name), format!("{} {name} Residency", c.name), pct));
+                }
+            }
+            if !c.cstates.is_empty() {
+                let c0 = dt_us.map(|_| (100.0 - idle_total).clamp(0.0, 100.0));
+                cs.push(format!("{}C0", c.core_id), format!("{} C0 Residency", c.name), Unit::Percent, c0);
+                for (id, label, pct) in rows {
+                    cs.push(id, label, Unit::Percent, pct);
+                }
+            }
+        }
+        if !cs.readings.is_empty() {
+            out.push(cs);
+        }
+
+        // --- Enhanced group: RAPL power and power limits ---
         let have_rapl = self.rapl.iter().any(|r| r.readable) || helper.is_some_and(|h| !h.rapl.is_empty());
-        if have_rapl {
+        if have_rapl || !self.power_limits.is_empty() {
             let mut e = GroupReading::new("cpu0enh", format!("CPU [#0]: {}: Enhanced", self.name));
-            for r in &mut self.rapl {
+            for r in self.rapl.iter_mut().filter(|_| have_rapl) {
                 let energy = if r.readable {
                     read_u64(&r.energy)
                 } else {
@@ -331,6 +387,9 @@ impl Cpu {
                     r.prev = Some((e, now.1));
                 }
                 e.push(r.label.replace(' ', ""), r.label, Unit::Watt, w);
+            }
+            for (label, path) in &self.power_limits {
+                e.push(label.replace(' ', ""), *label, Unit::Watt, read_f64(path).map(|uw| uw / 1e6));
             }
             out.push(e);
         }

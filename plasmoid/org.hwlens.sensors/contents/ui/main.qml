@@ -16,7 +16,7 @@ PlasmoidItem {
     property bool stale: true
     readonly property string command: 'cat "$XDG_RUNTIME_DIR/hwlens/widget.json" 2>/dev/null'
 
-    Plasmoid.icon: "utilities-system-monitor"
+    Plasmoid.icon: "hwlens"
     toolTipMainText: "HWLens"
     toolTipSubText: stale ? "HWLens is not running"
                           : sensors.map(s => s.label + ": " + s.value).join("\n")
@@ -63,7 +63,7 @@ PlasmoidItem {
 
             Kirigami.Icon {
                 visible: root.stale || root.sensors.length === 0
-                source: "utilities-system-monitor"
+                source: "hwlens"
                 Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                 Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
             }

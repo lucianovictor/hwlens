@@ -25,6 +25,7 @@ pub enum Unit {
     GB,
     Count,
     Hours,
+    Dbm,
 }
 
 impl Unit {
@@ -46,6 +47,7 @@ impl Unit {
             Unit::GB => "GB",
             Unit::Count => "",
             Unit::Hours => "h",
+            Unit::Dbm => "dBm",
         }
     }
 
@@ -55,7 +57,7 @@ impl Unit {
             Unit::MHz | Unit::Percent | Unit::Ratio | Unit::KBps => 1,
             Unit::MBps => 3,
             Unit::Watt | Unit::Volt | Unit::Amp | Unit::Wh => 3,
-            Unit::YesNo | Unit::Count | Unit::Hours => 0,
+            Unit::YesNo | Unit::Count | Unit::Hours | Unit::Dbm => 0,
             Unit::GB => 1,
         }
     }

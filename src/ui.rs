@@ -37,6 +37,8 @@ pub struct App {
     sysinfo_sel: Vec<usize>,
     nvidia_names: Vec<String>,
     dmi_loaded: bool,
+    start_minimized: bool,
+    quitting: bool,
     /// Debug: HWLENS_SCREENSHOT_DIR makes each window save a screenshot once.
     shots: Option<(std::path::PathBuf, std::time::Instant, std::collections::HashSet<String>)>,
 }
@@ -53,7 +55,14 @@ fn take_shot(ctx: &egui::Context, path: std::path::PathBuf) {
 }
 
 impl App {
-    pub fn new(shared: SharedRef, cfg: Config, show_summary: bool, show_sysinfo: bool, tray_rx: Receiver<TrayCmd>) -> Self {
+    pub fn new(
+        shared: SharedRef,
+        cfg: Config,
+        show_summary: bool,
+        show_sysinfo: bool,
+        start_minimized: bool,
+        tray_rx: Receiver<TrayCmd>,
+    ) -> Self {
         let debug_shots = std::env::var_os("HWLENS_SCREENSHOT_DIR");
         if cfg.helper_autostart {
             crate::collect::start_helper(&shared);
@@ -66,6 +75,8 @@ impl App {
             sysinfo_sel: Vec::new(),
             nvidia_names: crate::collect::nvidia::Nvidia::new().names(),
             dmi_loaded: false,
+            start_minimized,
+            quitting: false,
             shared,
             saved_cfg: cfg.clone(),
             cfg,
@@ -152,6 +163,7 @@ fn unit_icon(u: Unit) -> (&'static str, Color32) {
         Unit::GB => ("💾", Color32::from_rgb(110, 110, 130)),
         Unit::Count => ("#", Color32::from_rgb(110, 110, 130)),
         Unit::Hours => ("🕑", Color32::from_rgb(110, 110, 130)),
+        Unit::Dbm => ("📶", Color32::from_rgb(40, 120, 220)),
     }
 }
 
@@ -180,6 +192,14 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.apply_style(&ctx);
+        if std::mem::take(&mut self.start_minimized) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
+        // "Close to tray": the window's X minimizes instead of quitting.
+        if ctx.input(|i| i.viewport().close_requested()) && self.cfg.close_to_tray && self.cfg.tray_main && !self.quitting {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
 
         // Mirror settings the collector thread needs (interval, alerts, tray, widget).
         {
@@ -216,6 +236,11 @@ impl eframe::App for App {
         self.sysinfo_window(&ctx);
 
         if self.cfg != self.saved_cfg {
+            if self.cfg.autostart != self.saved_cfg.autostart {
+                if let Err(e) = crate::config::set_autostart(self.cfg.autostart) {
+                    self.status = Some(format!("Autostart: {e}"));
+                }
+            }
             self.cfg.save();
             self.saved_cfg = self.cfg.clone();
         }
@@ -232,7 +257,10 @@ impl eframe::App for App {
                 }
                 TrayCmd::Reset => self.shared.lock().unwrap().model.reset(),
                 TrayCmd::ToggleLog => self.toggle_logging(),
-                TrayCmd::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                TrayCmd::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
                 TrayCmd::RemoveSensor(id) => self.cfg.tray.retain(|t| *t != id),
             }
         }
@@ -663,14 +691,21 @@ impl App {
                 ui.end_row();
 
                 ui.label("System tray");
-                ui.checkbox(&mut self.cfg.tray_main, "Show HWLens icon in the tray");
+                ui.vertical(|ui| {
+                    ui.checkbox(&mut self.cfg.tray_main, "Show HWLens icon in the tray");
+                    ui.add_enabled(self.cfg.tray_main, egui::Checkbox::new(&mut self.cfg.close_to_tray, "Minimize instead of closing"));
+                });
+                ui.end_row();
+
+                ui.label("Startup");
+                ui.checkbox(&mut self.cfg.autostart, "Start with the system (minimized)");
                 ui.end_row();
 
                 ui.label("Root helper");
                 ui.checkbox(&mut self.cfg.helper_autostart, "Start automatically (asks for password)");
                 ui.end_row();
 
-                ui.label("Log folder");
+                ui.label("Logs & reports folder");
                 let mut dir = self.cfg.log_dir.display().to_string();
                 if ui.add(egui::TextEdit::singleline(&mut dir).desired_width(260.0)).changed() {
                     self.cfg.log_dir = dir.into();
@@ -786,6 +821,7 @@ impl App {
         let have_dmi = self.shared.lock().unwrap().dmi.is_some();
         let mut close = false;
         let mut refresh = false;
+        let mut save: Option<&'static str> = None;
         let root = self.sysinfo.as_ref().unwrap();
         let sel = &mut self.sysinfo_sel;
         let dark = self.cfg.dark;
@@ -797,6 +833,12 @@ impl App {
                     ui.horizontal(|ui| {
                         if ui.button("⟳ Refresh").clicked() {
                             refresh = true;
+                        }
+                        if ui.button("💾 Save Report (HTML)").clicked() {
+                            save = Some("html");
+                        }
+                        if ui.button("TXT").on_hover_text("Save Report as plain text").clicked() {
+                            save = Some("txt");
                         }
                     });
                     ui.separator();
@@ -820,6 +862,20 @@ impl App {
                 }
             },
         );
+        if let Some(ext) = save {
+            let root = self.sysinfo.as_ref().unwrap();
+            let body = if ext == "html" { sysinfo::to_html(root) } else { sysinfo::to_text(root) };
+            let name = chrono::Local::now().format("HWLens_Report_%Y-%m-%d_%H-%M-%S").to_string();
+            let path = self.cfg.log_dir.join(format!("{name}.{ext}"));
+            let res = std::fs::create_dir_all(&self.cfg.log_dir).and_then(|_| std::fs::write(&path, body));
+            self.status = Some(match res {
+                Ok(()) => {
+                    let _ = std::process::Command::new("xdg-open").arg(&path).spawn().map(|mut c| std::thread::spawn(move || c.wait()));
+                    format!("Report saved: {}", path.display())
+                }
+                Err(e) => format!("Could not save report: {e}"),
+            });
+        }
         // Rebuild on demand, or once the helper has delivered the DMI tables.
         if refresh || (have_dmi && !self.dmi_loaded) {
             self.sysinfo = None;
