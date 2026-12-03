@@ -1,5 +1,6 @@
 //! GPUs via DRM sysfs: Intel (i915/xe) and AMD (amdgpu).
 
+use super::drm_clients::{self, DrmClients};
 use super::util::*;
 use crate::model::{GroupReading, Unit};
 use std::path::PathBuf;
@@ -16,12 +17,15 @@ pub struct GpuDev {
     pub name: String,
     pub card: PathBuf,
     pub dev: PathBuf,
+    /// PCI address ("0000:00:02.0"), matches `drm-pdev` in fdinfo.
+    pdev: String,
     hwmon: Option<PathBuf>,
     kind: Kind,
 }
 
 pub struct Gpu {
     pub devs: Vec<GpuDev>,
+    clients: DrmClients,
 }
 
 pub fn list_gpus() -> Vec<GpuDev> {
@@ -41,18 +45,27 @@ pub fn list_gpus() -> Vec<GpuDev> {
             "amdgpu" => Kind::Amd,
             _ => Kind::Other,
         };
-        devs.push(GpuDev { index: devs.len(), name, card, dev, hwmon, kind });
+        let pdev = std::fs::canonicalize(&dev).map(|p| file_name(&p)).unwrap_or_default();
+        devs.push(GpuDev { index: devs.len(), name, card, dev, pdev, hwmon, kind });
     }
     devs
 }
 
 impl Gpu {
     pub fn new() -> Self {
-        Self { devs: list_gpus() }
+        let mut clients = DrmClients::default();
+        // Take the baseline now so the first poll already has per-engine values (and the
+        // engine sensors keep their place in the list).
+        clients.poll();
+        Self { devs: list_gpus(), clients }
     }
 
     pub fn poll(&mut self, out: &mut Vec<GroupReading>) {
+        let mut usage = if self.devs.is_empty() { None } else { self.clients.poll() };
         for d in &mut self.devs {
+            // Per-engine busy % of this GPU, in a stable order.
+            let mut engines = usage.as_mut().and_then(|u| u.remove(&d.pdev)).unwrap_or_default();
+            engines.sort_by_key(|(e, _)| engine_order(e));
             let mut g = GroupReading::new(format!("gpu{}", d.index), format!("GPU [#{}]: {}", d.index, d.name));
             match &mut d.kind {
                 Kind::Intel { gt, rc6_prev } => {
@@ -61,22 +74,33 @@ impl Gpu {
                     let req = read_f64(d.card.join("gt_cur_freq_mhz")).or_else(|| read_f64(gt.join("freq0/cur_freq")));
                     g.push("clk", "GPU Clock", Unit::MHz, clk);
                     g.push("reqclk", "GPU Requested Clock", Unit::MHz, req);
-                    // Busy estimate from RC6 (idle) residency: usage = 1 - rc6_time / wall_time.
+                    // RC6 = GPU power-gated (idle). Time outside RC6 is not the same as engine
+                    // load (the GPU stays awake while scanning out, waiting on memory…).
                     let rc6 = read_u64(gt.join("rc6_residency_ms")).or_else(|| read_u64(gt.join("gtidle/idle_residency_ms")));
                     let now = Instant::now();
-                    let u = match (rc6, *rc6_prev) {
+                    let rc6_pct = match (rc6, *rc6_prev) {
                         (Some(r), Some((pr, pt))) => {
                             let wall = now.duration_since(pt).as_secs_f64() * 1000.0;
-                            (wall > 0.0).then(|| (100.0 - r.saturating_sub(pr) as f64 / wall * 100.0).clamp(0.0, 100.0))
+                            (wall > 0.0).then(|| (r.saturating_sub(pr) as f64 / wall * 100.0).clamp(0.0, 100.0))
                         }
                         _ => None,
                     };
                     *rc6_prev = rc6.map(|r| (r, now));
-                    g.push("busy", "GPU Usage", Unit::Percent, u);
+                    // Usage = busiest engine (as Windows Task Manager does). Without visible DRM
+                    // clients (e.g. an X server running as root), fall back to non-RC6 time.
+                    let busy = if engines.is_empty() { rc6_pct.map(|r| 100.0 - r) } else { engines.iter().map(|e| e.1).reduce(f64::max) };
+                    g.push("busy", "GPU Usage", Unit::Percent, busy);
+                    for (e, v) in &engines {
+                        g.push(format!("eng-{e}"), format!("GPU {} Usage", drm_clients::engine_label(e)), Unit::Percent, Some(*v));
+                    }
+                    g.push("rc6", "GPU RC6 Residency", Unit::Percent, rc6_pct);
                 }
                 Kind::Amd => {
                     g.push("busy", "GPU Core Load", Unit::Percent, read_f64(d.dev.join("gpu_busy_percent")));
                     g.push("membusy", "GPU Memory Controller Load", Unit::Percent, read_f64(d.dev.join("mem_busy_percent")));
+                    for (e, v) in &engines {
+                        g.push(format!("eng-{e}"), format!("GPU {} Usage", drm_clients::engine_label(e)), Unit::Percent, Some(*v));
+                    }
                     let mb = |f: &str| read_f64(d.dev.join(f)).map(|b| b / 1048576.0);
                     g.push("vram", "GPU Memory Allocated", Unit::MB, mb("mem_info_vram_used"));
                     g.push("gtt", "GPU D3D Memory Dynamic", Unit::MB, mb("mem_info_gtt_used"));
@@ -106,4 +130,18 @@ impl Gpu {
             }
         }
     }
+}
+
+/// Render first, then video, copy and the rest (alphabetically).
+fn engine_order(e: &str) -> (u8, String) {
+    let rank = match e {
+        "render" | "rcs" | "gfx" => 0,
+        "compute" | "ccs" | "comp" => 1,
+        "video" | "vcs" | "dec" => 2,
+        "enc" => 3,
+        "video-enhance" | "vecs" => 4,
+        "copy" | "bcs" => 5,
+        _ => 6,
+    };
+    (rank, e.to_string())
 }

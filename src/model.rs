@@ -100,6 +100,7 @@ fn group_thousands(v: f64, decimals: usize) -> String {
 }
 
 /// A single reading produced by a collector during one poll.
+#[derive(Clone)]
 pub struct Reading {
     pub id: String,
     pub label: String,
@@ -108,6 +109,7 @@ pub struct Reading {
 }
 
 /// A group of readings (one hardware device) produced by a collector.
+#[derive(Clone)]
 pub struct GroupReading {
     pub id: String,
     pub name: String,

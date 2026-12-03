@@ -10,7 +10,8 @@ A HWiNFO64-style hardware sensor monitor for Linux, written in Rust with egui.
   - CPU DTS: per-core temperatures, distance to TjMAX, package temperature, thermal throttling
   - CPU power via RAPL (package, IA cores, GT cores, platform). See *Permissions* below
   - Embedded controller / ACPI / Super I/O chips (any hwmon device): temperatures, fans, voltages
-  - GPU: Intel (i915/xe) clock and usage; AMD (amdgpu) load, VRAM, temperatures, power
+  - GPU: Intel (i915/xe) clock, RC6 residency and per-engine usage (Render/3D, Video, Copy… from DRM
+    client stats, like `nvtop`); AMD (amdgpu) load, VRAM, temperatures, power
   - Drives: temperatures plus read/write activity, rates and totals
   - Network adapters: totals and current rates
   - CPU C-state residency per core (C0/C1E/C6/C8/C10…), PL1/PL2/PL4 power limits
@@ -58,6 +59,7 @@ cargo build --release
 ./target/release/hwlens --minimized
 ./target/release/hwlens --dump --root   # print sensors including the root helper's (asks password)
 ./target/release/hwlens --dump     # print all sensors to the terminal
+./target/release/hwlens --bench    # time each collector (wall and CPU ms per poll)
 ```
 
 ## Plasma widget
