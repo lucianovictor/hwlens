@@ -4,7 +4,7 @@ use super::util::*;
 use crate::helper::HelperData;
 use crate::model::{GroupReading, Unit};
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy)]
 struct Stats {
@@ -21,9 +21,16 @@ pub struct Drive {
     pub ctrl: Option<String>,
     pub model: String,
     temps: Vec<(String, PathBuf)>,
+    /// Last temperature readings and when they were taken (see `TEMP_REFRESH`).
+    temp_cache: Option<(Vec<Option<f64>>, Instant)>,
     first: Option<Stats>,
     prev: Option<(Stats, Instant)>,
 }
+
+/// Drive temperatures are re-read at most this often. On NVMe every read is an admin
+/// command (~5 ms each, and it wakes the SSD from its low-power state), while the
+/// temperature itself changes slowly.
+const TEMP_REFRESH: Duration = Duration::from_secs(5);
 
 pub struct Storage {
     drives: Vec<Drive>,
@@ -59,7 +66,7 @@ pub fn list_drives() -> Vec<Drive> {
             .starts_with("nvme")
             .then(|| std::fs::canonicalize(b.join("device")).ok().map(|p| file_name(&p)))
             .flatten();
-        drives.push(Drive { dev, ctrl, model, temps, first: None, prev: None });
+        drives.push(Drive { dev, ctrl, model, temps, temp_cache: None, first: None, prev: None });
     }
     drives
 }
@@ -89,8 +96,13 @@ impl Storage {
             let smart = helper.and_then(|h| h.nvme.iter().find(|n| Some(&n.ctrl) == d.ctrl.as_ref()));
             if !d.temps.is_empty() || smart.is_some() {
                 let mut g = GroupReading::new(format!("smart-{}", d.dev), format!("S.M.A.R.T.: {} ({})", d.model, d.dev));
-                for (label, p) in &d.temps {
-                    g.push(label.replace(' ', ""), label.clone(), Unit::Celsius, read_f64(p).map(|v| v / 1000.0));
+                if d.temp_cache.as_ref().is_none_or(|(_, t)| now.duration_since(*t) >= TEMP_REFRESH) {
+                    let vals = d.temps.iter().map(|(_, p)| read_f64(p).map(|v| v / 1000.0)).collect();
+                    d.temp_cache = Some((vals, now));
+                }
+                let vals = d.temp_cache.as_ref().map(|(v, _)| v.as_slice()).unwrap_or_default();
+                for ((label, _), v) in d.temps.iter().zip(vals) {
+                    g.push(label.replace(' ', ""), label.clone(), Unit::Celsius, *v);
                 }
                 if let Some(sm) = smart {
                     let yes = |b: bool| Some(if b { 1.0 } else { 0.0 });

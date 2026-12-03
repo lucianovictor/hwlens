@@ -21,7 +21,16 @@ pub fn val(m: &Model, id: &str) -> Option<f64> {
 }
 
 pub fn hist(m: &Model, id: &str) -> Vec<[f64; 2]> {
-    m.find(id).map(|s| s.history.iter().copied().collect()).unwrap_or_default()
+    m.find(id).map(|s| recent(&s.history)).unwrap_or_default()
+}
+
+/// The part of a history the charts draw: the last `WINDOW` seconds, plus one older
+/// point so the line starts at the left edge. Copying the whole history (up to
+/// `HISTORY_LEN` points) for every chart on every frame adds up.
+pub fn recent(h: &std::collections::VecDeque<[f64; 2]>) -> Vec<[f64; 2]> {
+    let now = h.back().map_or(0.0, |p| p[0]);
+    let start = h.partition_point(|p| p[0] < now - WINDOW).saturating_sub(1);
+    h.range(start..).copied().collect()
 }
 
 fn groups<'a>(m: &'a Model, prefix: &'a str) -> impl Iterator<Item = &'a Group> + 'a {
@@ -78,7 +87,7 @@ impl App {
                     let u = gpu_use.and_then(|x| x.value);
                     card_title(ui, p, icons::GPU, theme::GPU, "GPU", Some(RichText::new(fmt_or_dash(u, |v| format!("{v:.0}%"))).font(theme::mono(20.0)).color(p.text)));
                     ui.label(RichText::new(fmt_or_dash(gpu_clk.map(|c| c / 1000.0), |v| format!("{v:.2} GHz"))).font(theme::mono(12.0)).color(p.weak));
-                    let h = gpu_use.map(|x| x.history.iter().copied().collect::<Vec<_>>()).unwrap_or_default();
+                    let h = gpu_use.map(|x| recent(&x.history)).unwrap_or_default();
                     widgets::sparkline(ui, egui::vec2(ui.available_width(), 52.0), &h, theme::GPU, Some((0.0, 100.0)), WINDOW);
                 }
                 _ => {
@@ -294,7 +303,7 @@ impl App {
                                 .iter()
                                 .filter(|x| x.id.contains("/clk"))
                                 .enumerate()
-                                .map(|(i, x)| (x.label.trim_end_matches(" Clock").to_string(), palette[i % palette.len()], x.history.iter().copied().collect()))
+                                .map(|(i, x)| (x.label.trim_end_matches(" Clock").to_string(), palette[i % palette.len()], recent(&x.history)))
                                 .collect()
                         })
                         .unwrap_or_default();
@@ -415,19 +424,24 @@ impl App {
             });
             return;
         }
-        let palette = [color, theme::TEMP, theme::RAM, theme::NETWORK];
+        // Page color first, then distinct series colors (never the page color twice).
+        let palette: Vec<Color32> = std::iter::once(color)
+            .chain([theme::TEMP, theme::NETWORK, theme::RAM, theme::GPU, theme::STORAGE].into_iter().filter(|c| *c != color))
+            .collect();
         let mut open_graph = None;
         for g in gs {
             card(ui, p, |ui| {
                 card_title(ui, p, super::group_icon(&g.id), color, &g.name, None);
-                let series: Vec<(&str, Color32, Vec<[f64; 2]>)> = chart_suffixes
+                // Chart only the sensors sharing the first match's unit (one y axis).
+                let found: Vec<&crate::model::Sensor> = chart_suffixes.iter().filter_map(|suf| g.sensors.iter().find(|x| x.id.ends_with(suf))).collect();
+                let unit = found.first().map_or(Unit::Percent, |x| x.unit);
+                let series: Vec<(&str, Color32, Vec<[f64; 2]>)> = found
                     .iter()
-                    .filter_map(|suf| g.sensors.iter().find(|x| x.id.ends_with(suf)))
+                    .filter(|x| x.unit == unit)
                     .enumerate()
-                    .map(|(i, x)| (x.label.as_str(), palette[i % palette.len()], x.history.iter().copied().collect()))
+                    .map(|(i, x)| (x.label.as_str(), palette[i % palette.len()], recent(&x.history)))
                     .collect();
                 if !series.is_empty() {
-                    let unit = g.sensors.iter().find(|x| x.id.ends_with(chart_suffixes[0])).map(|x| x.unit).unwrap_or(Unit::Percent);
                     let refs: Vec<(&str, Color32, &[[f64; 2]])> = series.iter().map(|(l, c, h)| (*l, *c, h.as_slice())).collect();
                     let fixed = (unit == Unit::Percent).then_some((0.0, 100.0));
                     chart(ui, p, 120.0, &refs, fixed, WINDOW, series.len() > 1, &|v| unit.format(v));
@@ -490,7 +504,8 @@ impl App {
             for g in groups(m, "smart-") {
                 let life = g.sensors.iter().find(|x| x.id.ends_with("/life")).and_then(|x| x.value);
                 let warn = g.sensors.iter().find(|x| x.id.ends_with("/warning")).and_then(|x| x.value);
-                let temp = g.sensors.iter().find(|x| x.unit == Unit::Celsius).and_then(|x| x.max);
+                // NVMe reports several sensors (composite, controller, NAND): use the hottest.
+                let temp = g.sensors.iter().filter(|x| x.unit == Unit::Celsius).filter_map(|x| x.max).reduce(f64::max);
                 let ok = warn.is_none_or(|w| w < 0.5) && life.is_none_or(|l| l > 10.0) && temp.is_none_or(|t| t < 70.0);
                 let mut d = Vec::new();
                 if let Some(l) = life {

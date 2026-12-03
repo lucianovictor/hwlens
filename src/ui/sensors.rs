@@ -96,18 +96,24 @@ impl App {
 
         let table_clip = ui.clip_rect();
         let mono = theme::mono(self.cfg.font_size - 0.5);
+        // Value columns scale with the window; the name column is not resizable so it
+        // always takes what is left (a resizable one would keep its first-frame width and
+        // push Status off-screen in a narrow window).
+        let avail = ui.available_width();
+        let num_w = (avail * 0.12).clamp(70.0, 110.0);
+        let trend_w = (avail * 0.09).clamp(50.0, 96.0);
         TableBuilder::new(ui)
             .striped(false)
             .resizable(true)
             .sense(egui::Sense::click())
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-            .column(Column::remainder().at_least(150.0).clip(true))
-            .column(Column::initial(98.0).at_least(60.0).clip(true))
-            .column(Column::initial(98.0).at_least(60.0).clip(true))
-            .column(Column::initial(98.0).at_least(60.0).clip(true))
-            .column(Column::initial(98.0).at_least(60.0).clip(true))
-            .column(Column::initial(84.0).at_least(40.0).clip(true))
-            .column(Column::initial(64.0).at_least(40.0).clip(true))
+            .column(Column::remainder().at_least(150.0).clip(true).resizable(false))
+            .column(Column::initial(num_w).at_least(60.0).clip(true))
+            .column(Column::initial(num_w).at_least(60.0).clip(true))
+            .column(Column::initial(num_w).at_least(60.0).clip(true))
+            .column(Column::initial(num_w).at_least(60.0).clip(true))
+            .column(Column::initial(trend_w).at_least(40.0).clip(true))
+            .column(Column::initial(64.0).at_least(56.0).clip(true))
             .min_scrolled_height(0.0)
             .header(row_h, |mut h| {
                 for t in ["Sensor", "Current", "Minimum", "Maximum", "Average", "Trend", "Status"] {
@@ -184,7 +190,7 @@ impl App {
                             });
                         }
                         row.col(|ui| {
-                            let pts = x.history.make_contiguous_copy();
+                            let pts = super::pages::recent(&x.history);
                             let fixed = matches!(x.unit, Unit::Percent).then_some((0.0, 100.0));
                             widgets::sparkline(ui, egui::vec2(ui.available_width().min(90.0) - 6.0, row_h - 6.0), &pts, color, fixed, 60.0);
                         });
@@ -273,18 +279,5 @@ impl App {
                 x.reset();
             }
         }
-    }
-}
-
-/// Copies a VecDeque's points into a Vec for drawing.
-trait ContiguousCopy {
-    fn make_contiguous_copy(&self) -> Vec<[f64; 2]>;
-}
-
-impl ContiguousCopy for std::collections::VecDeque<[f64; 2]> {
-    fn make_contiguous_copy(&self) -> Vec<[f64; 2]> {
-        // Only the last ~120 samples are ever shown in a trend cell.
-        let skip = self.len().saturating_sub(120);
-        self.iter().skip(skip).copied().collect()
     }
 }

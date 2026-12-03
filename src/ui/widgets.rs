@@ -146,17 +146,28 @@ pub fn chart(
         0.0
     };
     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
-    let axis_w = 46.0;
-    let plot = Rect::from_min_max(Pos2::new(rect.left() + axis_w, rect.top() + 4.0), Pos2::new(rect.right() - legend_w, rect.bottom() - 4.0));
     let painter = ui.painter_at(rect);
     let now = series.iter().filter_map(|s| s.2.last()).map(|p| p[0]).fold(0.0, f64::max);
     let slices: Vec<&[[f64; 2]]> = series.iter().map(|s| &s.2[s.2.partition_point(|q| q[0] < now - window)..]).collect();
-    let bounds = y_bounds(&slices, fixed);
-    for i in 0..=4 {
+    let mut bounds = y_bounds(&slices, fixed);
+    // A narrow range shown with few decimals repeats labels ("32 °C, 32 °C, 31 °C"):
+    // widen it to whole units, at least one per grid step.
+    let tick = |b: (f64, f64), i: i32| fmt(b.0 + (b.1 - b.0) * f64::from(i) / 4.0);
+    if fixed.is_none() && (0..4).any(|i| tick(bounds, i) == tick(bounds, i + 1)) {
+        let lo = bounds.0.floor();
+        bounds = (lo, bounds.1.ceil().max(lo + 4.0));
+    }
+    // Axis labels decide the axis width, so long values ("1,024.000 MB/s") are never cut.
+    let labels: Vec<_> = (0..=4)
+        .map(|i| painter.layout_no_wrap(fmt(bounds.0 + (bounds.1 - bounds.0) * f64::from(i) / 4.0), theme::mono(10.0), p.weak))
+        .collect();
+    let axis_w = labels.iter().map(|g| g.size().x).fold(0.0, f32::max) + 8.0;
+    let plot = Rect::from_min_max(Pos2::new(rect.left() + axis_w, rect.top() + 4.0), Pos2::new(rect.right() - legend_w, rect.bottom() - 4.0));
+    for (i, label) in labels.into_iter().enumerate() {
         let y = plot.bottom() - plot.height() * i as f32 / 4.0;
         painter.line_segment([Pos2::new(plot.left(), y), Pos2::new(plot.right(), y)], Stroke::new(1.0, p.grid));
-        let v = bounds.0 + (bounds.1 - bounds.0) * f64::from(i) / 4.0;
-        painter.text(Pos2::new(plot.left() - 6.0, y), egui::Align2::RIGHT_CENTER, fmt(v), theme::mono(10.0), p.weak);
+        let pos = Pos2::new(plot.left() - 6.0 - label.size().x, y - label.size().y / 2.0);
+        painter.galley(pos, label, p.weak);
     }
     for (s, slice) in series.iter().zip(&slices) {
         draw_series(&painter, plot, slice, now - window, now, bounds, s.1, series.len() <= 2, 1.8);

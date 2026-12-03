@@ -218,12 +218,15 @@ impl Cpu {
         let (per, total) = read_proc_stat();
         let freq = |cpu: usize| read_f64(format!("{SYS_CPU}/cpu{cpu}/cpufreq/scaling_cur_freq")).map(|k| k / 1000.0);
 
-        for c in &self.cores {
-            let mhz = c.threads.iter().filter_map(|t| freq(t.cpu)).fold(None, |a: Option<f64>, v| Some(a.map_or(v, |a| a.max(v))));
-            g.push(format!("clk{}", c.core_id), format!("{} Clock", c.name), Unit::MHz, mhz);
+        let clocks: Vec<Option<f64>> = self
+            .cores
+            .iter()
+            .map(|c| c.threads.iter().filter_map(|t| freq(t.cpu)).reduce(f64::max))
+            .collect();
+        for (c, mhz) in self.cores.iter().zip(&clocks) {
+            g.push(format!("clk{}", c.core_id), format!("{} Clock", c.name), Unit::MHz, *mhz);
         }
-        for c in &self.cores {
-            let mhz = c.threads.iter().filter_map(|t| freq(t.cpu)).fold(None, |a: Option<f64>, v| Some(a.map_or(v, |a| a.max(v))));
+        for (c, mhz) in self.cores.iter().zip(&clocks) {
             g.push(format!("ratio{}", c.core_id), format!("{} Ratio", c.name), Unit::Ratio, mhz.map(|m| m / 100.0));
         }
 

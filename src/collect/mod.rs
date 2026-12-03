@@ -3,6 +3,7 @@
 
 pub mod battery;
 pub mod cpu;
+mod drm_clients;
 pub mod gpu;
 pub mod hwmon;
 pub mod network;
@@ -131,6 +132,33 @@ impl Collectors {
         self.net.poll(&mut out);
         self.bat.poll(&mut out);
         out
+    }
+
+    /// Like `poll`, but returns each collector's (wall time, thread CPU time) for `--bench`.
+    pub fn poll_timed(&mut self) -> Vec<(&'static str, Duration, Duration)> {
+        fn cpu_time() -> Duration {
+            let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            // SAFETY: valid pointer to a timespec; CLOCK_THREAD_CPUTIME_ID is always supported on Linux.
+            unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut ts) };
+            Duration::new(ts.tv_sec as u64, ts.tv_nsec as u32)
+        }
+        let mut out = Vec::new();
+        let mut times = Vec::new();
+        let mut t = |name: &'static str, f: &mut dyn FnMut(&mut Vec<GroupReading>)| {
+            let (s, c) = (Instant::now(), cpu_time());
+            f(&mut out);
+            times.push((name, s.elapsed(), cpu_time() - c));
+        };
+        t("system", &mut |o| self.sys.poll(o));
+        t("cpu", &mut |o| self.cpu.poll(o, None));
+        t("hwmon", &mut |o| self.hw.poll(o));
+        t("gpu", &mut |o| self.gpu.poll(o));
+        let n = self.gpu.devs.len();
+        t("nvidia", &mut |o| self.nv.poll(o, n));
+        t("storage", &mut |o| self.sto.poll(o, None));
+        t("network", &mut |o| self.net.poll(o));
+        t("battery", &mut |o| self.bat.poll(o));
+        times
     }
 }
 

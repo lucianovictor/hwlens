@@ -18,6 +18,10 @@ fn main() -> eframe::Result {
         helper::run_helper();
     }
     let cfg = config::Config::load();
+    if std::env::args().any(|a| a == "--bench") {
+        bench();
+        return Ok(());
+    }
     if std::env::args().any(|a| a == "--dump") {
         dump();
         return Ok(());
@@ -47,6 +51,30 @@ fn main() -> eframe::Result {
             Ok(Box::new(ui::App::new(shared, cfg, show_summary, show_sysinfo, start_minimized, tray_rx)))
         }),
     )
+}
+
+/// Times each collector over 50 polls (200 ms apart) and prints the averages.
+fn bench() {
+    let mut c = collect::Collectors::new();
+    let mut total: Vec<(&str, f64, f64, f64)> = Vec::new(); // name, avg wall, max wall, avg cpu
+    let n = 50;
+    for i in 0..n {
+        for (j, (name, wall, cpu)) in c.poll_timed().into_iter().enumerate() {
+            let (ms, cpu_ms) = (wall.as_secs_f64() * 1000.0, cpu.as_secs_f64() * 1000.0);
+            if i == 0 {
+                total.push((name, 0.0, 0.0, 0.0));
+            }
+            total[j].1 += ms / n as f64;
+            total[j].2 = total[j].2.max(ms);
+            total[j].3 += cpu_ms / n as f64;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    println!("{:<10} {:>9} {:>9} {:>9}", "collector", "avg ms", "max ms", "cpu ms");
+    for (name, avg, max, cpu) in &total {
+        println!("{name:<10} {avg:>9.3} {max:>9.3} {cpu:>9.3}");
+    }
+    println!("{:<10} {:>9.3} {:>9} {:>9.3}", "total", total.iter().map(|t| t.1).sum::<f64>(), "", total.iter().map(|t| t.3).sum::<f64>());
 }
 
 /// Prints every sensor to stdout (two polls, 1 s apart, so rates have values).

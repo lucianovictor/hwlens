@@ -261,7 +261,10 @@ impl eframe::App for App {
         if let Some(p) = self.want_shot("main") {
             take_shot(&ctx, p);
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        // New data triggers its own repaint (collector thread). Besides that, only the
+        // status-bar timer changes, so wake up exactly when it ticks to the next second.
+        let elapsed_ms = (self.shared.lock().unwrap().model.elapsed_secs() * 1000.0) as u64;
+        ctx.request_repaint_after(std::time::Duration::from_millis(1000 - elapsed_ms % 1000 + 5));
 
         let p = self.pal();
         self.sidebar(ui, &p);
@@ -280,7 +283,7 @@ impl eframe::App for App {
                         Page::Dashboard => self.dashboard_page(ui, &p),
                         Page::Sensors => self.sensors_page(ui, &p),
                         Page::Cpu => self.cpu_page(ui, &p),
-                        Page::Gpu => self.device_page(ui, &p, &["gpu", "nvgpu"], &["/busy", "/load", "/memload"], theme::GPU, "No GPU sensors found."),
+                        Page::Gpu => self.device_page(ui, &p, &["gpu", "nvgpu"], &["/busy", "/load", "/eng-video", "/eng-vcs", "/eng-dec", "/memload"], theme::GPU, "No GPU sensors found."),
                         Page::Memory => self.memory_page(ui, &p),
                         Page::Storage => self.device_page(ui, &p, &["smart-", "drive-"], &["/readrate", "/writerate", "/DriveTemperature"], theme::STORAGE, "No drives found."),
                         Page::Network => self.device_page(ui, &p, &["net-"], &["/dlrate", "/ulrate"], theme::NETWORK, "No network adapters found."),
