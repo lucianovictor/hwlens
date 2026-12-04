@@ -96,25 +96,29 @@ impl App {
 
         let table_clip = ui.clip_rect();
         let mono = theme::mono(self.cfg.font_size - 0.5);
-        // Value columns scale with the window; the name column is not resizable so it
-        // always takes what is left (a resizable one would keep its first-frame width and
-        // push Status off-screen in a narrow window).
+        // Column widths are recomputed every frame from the space actually available
+        // (minus the gaps between the 7 columns and the scrollbar), so the table never
+        // overflows the card, also after the window is made smaller. Value columns aim
+        // to fit "4,400.0 MHz"; the name column takes the rest.
+        const NAME_MIN: f32 = 130.0;
+        const STATUS_W: f32 = 64.0;
         let avail = ui.available_width();
-        // Narrow value columns still fit "4,400.0 MHz"; the rest goes to sensor names.
-        let num_w = (avail * 0.105).clamp(86.0, 110.0);
-        let trend_w = (avail * 0.07).clamp(44.0, 96.0);
+        let gaps = ui.spacing().item_spacing.x * 6.0 + ui.spacing().scroll.bar_width + ui.spacing().scroll.bar_outer_margin * 2.0;
+        let trend_w = (avail * 0.07).clamp(40.0, 96.0);
+        let fit = (avail - gaps - NAME_MIN - STATUS_W - trend_w) / 4.0;
+        let num_w = (avail * 0.105).clamp(86.0, 110.0).min(fit).max(56.0);
         TableBuilder::new(ui)
             .striped(false)
-            .resizable(true)
+            .resizable(false)
             .sense(egui::Sense::click())
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-            .column(Column::remainder().at_least(150.0).clip(true).resizable(false))
-            .column(Column::initial(num_w).at_least(60.0).clip(true))
-            .column(Column::initial(num_w).at_least(60.0).clip(true))
-            .column(Column::initial(num_w).at_least(60.0).clip(true))
-            .column(Column::initial(num_w).at_least(60.0).clip(true))
-            .column(Column::initial(trend_w).at_least(40.0).clip(true))
-            .column(Column::initial(64.0).at_least(56.0).clip(true))
+            .column(Column::remainder().at_least(NAME_MIN).clip(true))
+            .column(Column::exact(num_w).clip(true))
+            .column(Column::exact(num_w).clip(true))
+            .column(Column::exact(num_w).clip(true))
+            .column(Column::exact(num_w).clip(true))
+            .column(Column::exact(trend_w).clip(true))
+            .column(Column::exact(STATUS_W).clip(true))
             .min_scrolled_height(0.0)
             .header(row_h, |mut h| {
                 for t in ["Sensor", "Current", "Minimum", "Maximum", "Average", "Trend", "Status"] {

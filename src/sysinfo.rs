@@ -68,24 +68,25 @@ fn parse_smbios(raw: &[u8]) -> Vec<Smbios<'_>> {
         let data = &raw[i..i + len];
         let mut j = i + len;
         let mut strings = Vec::new();
-        // String set: NUL-terminated strings, ended by an extra NUL.
-        loop {
-            let start = j;
-            while j < raw.len() && raw[j] != 0 {
+        // String set: NUL-terminated strings ended by an extra NUL. A structure without
+        // strings is followed by two NULs (e.g. type 16, right before the memory devices).
+        if raw.get(j) == Some(&0) {
+            j += 2;
+        } else {
+            loop {
+                let start = j;
+                while j < raw.len() && raw[j] != 0 {
+                    j += 1;
+                }
+                if j >= raw.len() {
+                    break;
+                }
+                strings.push(&raw[start..j]);
                 j += 1;
-            }
-            if j >= raw.len() {
-                break;
-            }
-            if j == start {
-                j += 1;
-                break;
-            }
-            strings.push(&raw[start..j]);
-            j += 1;
-            if j < raw.len() && raw[j] == 0 {
-                j += 1;
-                break;
+                if raw.get(j) == Some(&0) {
+                    j += 1;
+                    break;
+                }
             }
         }
         out.push(Smbios { kind, data, strings });
@@ -571,18 +572,26 @@ mod tests {
 
     #[test]
     fn smbios_type17() {
+        // Type 16 (memory array) has no strings: its string set is just two NULs.
+        let mut t = vec![0u8; 0x17];
+        t[0] = 16;
+        t[1] = 0x17;
+        t[0x0D..0x0F].copy_from_slice(&2u16.to_le_bytes());
+        t.extend_from_slice(&[0, 0]);
         // Minimal type 17 (len 0x28) + strings "DIMM A", "BANK 0", "Samsung", "M471"
-        let mut t = vec![0u8; 0x28];
-        t[0] = 17;
-        t[1] = 0x28;
-        t[0x0C..0x0E].copy_from_slice(&8192u16.to_le_bytes());
-        t[0x0E] = 0x0D;
-        t[0x10] = 1;
-        t[0x11] = 2;
-        t[0x12] = 0x1A;
-        t[0x15..0x17].copy_from_slice(&3200u16.to_le_bytes());
-        t[0x17] = 3;
-        t[0x1A] = 4;
+        let start = t.len();
+        t.resize(start + 0x28, 0);
+        let t17 = &mut t[start..];
+        t17[0] = 17;
+        t17[1] = 0x28;
+        t17[0x0C..0x0E].copy_from_slice(&8192u16.to_le_bytes());
+        t17[0x0E] = 0x0D;
+        t17[0x10] = 1;
+        t17[0x11] = 2;
+        t17[0x12] = 0x1A;
+        t17[0x15..0x17].copy_from_slice(&3200u16.to_le_bytes());
+        t17[0x17] = 3;
+        t17[0x1A] = 4;
         t.extend_from_slice(b"DIMM A\0BANK 0\0Samsung\0M471\0\0");
         t.extend_from_slice(&[127, 4, 0, 0, 0, 0]);
         let n = memory_node(Some(&t), 8.0);
@@ -590,6 +599,7 @@ mod tests {
         assert_eq!(n.children[0].label, "Row: DIMM A - 8 GB DDR4");
         assert!(n.children[0].props.iter().any(|(k, v)| k == "Form Factor" && v == "SO-DIMM"));
         assert!(n.children[0].props.iter().any(|(k, v)| k == "Manufacturer" && v == "Samsung"));
+        assert!(n.props.iter().any(|(k, v)| k == "Memory Slots" && v == "2"));
     }
 }
 

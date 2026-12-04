@@ -38,7 +38,7 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("HWLens — Sensor Status")
             .with_app_id("hwlens")
-            .with_inner_size([1280.0, 820.0])
+            .with_inner_size(debug_window_size().unwrap_or([1280.0, 820.0]))
             .with_min_inner_size([900.0, 560.0])
             .with_icon(Arc::new(eframe::icon_data::from_png_bytes(include_bytes!("../assets/hwlens-256.png")).expect("bundled icon"))),
         ..Default::default()
@@ -52,6 +52,13 @@ fn main() -> eframe::Result {
             Ok(Box::new(ui::App::new(shared, cfg, show_summary, show_sysinfo, start_minimized, tray_rx)))
         }),
     )
+}
+
+/// Debug: HWLENS_WINDOW_SIZE=WxH opens the window at that size (UI testing).
+fn debug_window_size() -> Option<[f32; 2]> {
+    let v = std::env::var("HWLENS_WINDOW_SIZE").ok()?;
+    let (w, h) = v.split_once('x')?;
+    Some([w.trim().parse().ok()?, h.trim().parse().ok()?])
 }
 
 /// Times each collector over 50 polls (200 ms apart) and prints the averages.

@@ -63,7 +63,7 @@ impl App {
                     let h = (ui.ctx().content_rect().height() - 210.0).max(260.0);
                     ui.set_min_height(h);
                     if i == 0 {
-                        egui::ScrollArea::both().id_salt("tree").min_scrolled_height(h).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("tree").min_scrolled_height(h).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
                             tree_ui(ui, root, &mut Vec::new(), sel, 0);
                         });
                     } else {
@@ -130,11 +130,23 @@ impl App {
     }
 }
 
+/// One-line tree entry: long names are cut with "…" (full name on hover) instead of
+/// wrapping onto a second line or being clipped mid-word by the narrow tree panel.
+fn tree_label(ui: &mut egui::Ui, selected: bool, text: String, full: &str) -> egui::Response {
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+    let resp = ui.selectable_label(selected, text);
+    if resp.intrinsic_size().is_some_and(|s| s.x > resp.rect.width() + 0.5) {
+        resp.on_hover_text(full)
+    } else {
+        resp
+    }
+}
+
 fn tree_ui(ui: &mut egui::Ui, node: &sysinfo::Node, path: &mut Vec<usize>, sel: &mut Vec<usize>, depth: usize) {
     let selected = path == sel;
     let text = format!("{}  {}", super::icons::for_node(node.icon), node.label);
     if node.children.is_empty() {
-        if ui.selectable_label(selected, text).clicked() {
+        if tree_label(ui, selected, text, &node.label).clicked() {
             *sel = path.clone();
         }
         return;
@@ -142,7 +154,7 @@ fn tree_ui(ui: &mut egui::Ui, node: &sysinfo::Node, path: &mut Vec<usize>, sel: 
     let id = ui.make_persistent_id(("node", path.clone()));
     egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, depth < 2)
         .show_header(ui, |ui| {
-            if ui.selectable_label(selected, text).clicked() {
+            if tree_label(ui, selected, text, &node.label).clicked() {
                 *sel = path.clone();
             }
         })
