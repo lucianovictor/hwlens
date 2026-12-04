@@ -62,6 +62,17 @@ impl Unit {
         }
     }
 
+    /// Like [`Unit::format`] but without trailing fractional zeros ("12.500 W" → "12.5 W"),
+    /// for chart axis labels.
+    pub fn format_axis(self, v: f64) -> String {
+        let s = self.format(v);
+        let (num, rest) = s.split_at(s.find(' ').unwrap_or(s.len()));
+        if !num.contains('.') {
+            return s;
+        }
+        format!("{}{rest}", num.trim_end_matches('0').trim_end_matches('.'))
+    }
+
     /// Formats a value HWiNFO-style: thousands separators, unit suffix.
     pub fn format(self, v: f64) -> String {
         if self == Unit::YesNo {
@@ -257,5 +268,9 @@ mod tests {
         assert_eq!(Unit::MB.format(1234567.0), "1,234,567 MB");
         assert_eq!(Unit::YesNo.format(0.0), "No");
         assert_eq!(Unit::Ratio.format(24.0), "24.0 x");
+        assert_eq!(Unit::MBps.format_axis(11.9), "11.9 MB/s");
+        assert_eq!(Unit::Watt.format_axis(3.0), "3 W");
+        assert_eq!(Unit::Celsius.format_axis(25.0), "25 °C");
+        assert_eq!(Unit::MB.format_axis(1500.0), "1,500 MB");
     }
 }

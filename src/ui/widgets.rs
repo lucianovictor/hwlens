@@ -84,8 +84,24 @@ fn y_bounds(series: &[&[[f64; 2]]], fixed: Option<(f64, f64)>) -> (f64, f64) {
     if (hi - lo).abs() < 1e-9 {
         return (lo - 1.0, hi + 1.0);
     }
-    let pad = (hi - lo) * 0.12;
-    ((lo - pad).max(if lo >= 0.0 { 0.0 } else { f64::NEG_INFINITY }), hi + pad)
+    // Non-negative data close to zero (rates, loads) starts at zero.
+    if lo >= 0.0 && lo < hi - lo {
+        lo = 0.0;
+    }
+    // Four grid steps of a round size (1, 2, 2.5, 5 × 10ⁿ) so tick labels are round numbers.
+    let mut step = nice_step((hi - lo) / 4.0);
+    let mut base = (lo / step).floor() * step;
+    while base + step * 4.0 < hi {
+        step = nice_step(step * 1.01);
+        base = (lo / step).floor() * step;
+    }
+    (base, base + step * 4.0)
+}
+
+/// Smallest 1/2/2.5/5 × 10ⁿ that is ≥ `x`.
+fn nice_step(x: f64) -> f64 {
+    let mag = 10f64.powf(x.log10().floor());
+    [1.0, 2.0, 2.5, 5.0, 10.0].into_iter().map(|m| m * mag).find(|s| *s >= x).unwrap_or(10.0 * mag)
 }
 
 /// Draws one series as a line with a gradient area under it.

@@ -100,8 +100,9 @@ impl App {
         // always takes what is left (a resizable one would keep its first-frame width and
         // push Status off-screen in a narrow window).
         let avail = ui.available_width();
-        let num_w = (avail * 0.12).clamp(70.0, 110.0);
-        let trend_w = (avail * 0.09).clamp(50.0, 96.0);
+        // Narrow value columns still fit "4,400.0 MHz"; the rest goes to sensor names.
+        let num_w = (avail * 0.105).clamp(86.0, 110.0);
+        let trend_w = (avail * 0.07).clamp(44.0, 96.0);
         TableBuilder::new(ui)
             .striped(false)
             .resizable(true)

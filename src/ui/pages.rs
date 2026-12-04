@@ -444,7 +444,7 @@ impl App {
                 if !series.is_empty() {
                     let refs: Vec<(&str, Color32, &[[f64; 2]])> = series.iter().map(|(l, c, h)| (*l, *c, h.as_slice())).collect();
                     let fixed = (unit == Unit::Percent).then_some((0.0, 100.0));
-                    chart(ui, p, 120.0, &refs, fixed, WINDOW, series.len() > 1, &|v| unit.format(v));
+                    chart(ui, p, 120.0, &refs, fixed, WINDOW, series.len() > 1, &|v| unit.format_axis(v));
                     ui.add_space(6.0);
                 }
                 egui::Grid::new(("dev", &g.id)).striped(true).num_columns(5).spacing([16.0, 4.0]).min_col_width(70.0).show(ui, |ui| {
@@ -643,7 +643,7 @@ impl App {
                 ui.end_row();
 
                 ui.label(RichText::new("Font size").color(p.weak));
-                ui.add(egui::Slider::new(&mut self.cfg.font_size, 11.0..=18.0).step_by(1.0));
+                ui.add(egui::Slider::new(&mut self.cfg.font_size, 11.0..=18.0).step_by(1.0).fixed_decimals(0));
                 ui.end_row();
 
                 ui.label(RichText::new("Hidden sensors").color(p.weak));
