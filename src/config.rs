@@ -128,3 +128,67 @@ pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
         ),
     )
 }
+
+/// Marker line in the per-user desktop entry written by [`desktop_integration`].
+const GENERATED_MARK: &str = "X-HWLens-Generated=true";
+
+/// On Wayland the taskbar icon comes from the desktop entry whose name matches the
+/// window's app_id ("hwlens"), not from the window itself. When HWLens is not installed
+/// system-wide (e.g. run from `target/release`), install a per-user entry and icons so
+/// KDE/GNOME show the HWLens icon. With the package installed, remove that copy so it
+/// doesn't shadow the system entry.
+pub fn desktop_integration() {
+    let Some(data) = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+    else {
+        return;
+    };
+    let entry = data.join("applications/hwlens.desktop");
+    let ours = || std::fs::read_to_string(&entry).is_ok_and(|s| s.contains(GENERATED_MARK));
+    let system = ["/usr/share/applications/hwlens.desktop", "/usr/local/share/applications/hwlens.desktop"]
+        .iter()
+        .any(|p| std::path::Path::new(p).exists());
+    if system {
+        if ours() && std::fs::remove_file(&entry).is_ok() {
+            refresh_menu_cache();
+        }
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    // Never overwrite an entry the user wrote by hand.
+    if entry.exists() && !ours() {
+        return;
+    }
+    let desktop = include_str!("../assets/hwlens.desktop")
+        .replace("Exec=hwlens", &format!("Exec=\"{}\"", exe.display()))
+        .replacen("[Desktop Entry]\n", &format!("[Desktop Entry]\n{GENERATED_MARK}\n"), 1);
+    let icons = data.join("icons/hicolor");
+    let files: [(PathBuf, &[u8]); 4] = [
+        (icons.join("scalable/apps/hwlens.svg"), include_bytes!("../assets/hwlens.svg")),
+        (icons.join("256x256/apps/hwlens.png"), include_bytes!("../assets/hwlens-256.png")),
+        (icons.join("64x64/apps/hwlens.png"), include_bytes!("../assets/hwlens-64.png")),
+        (entry, desktop.as_bytes()),
+    ];
+    let mut changed = false;
+    for (path, bytes) in files {
+        if std::fs::read(&path).is_ok_and(|old| old == bytes) {
+            continue;
+        }
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        changed |= std::fs::write(&path, bytes).is_ok();
+    }
+    if changed {
+        refresh_menu_cache();
+    }
+}
+
+/// Makes KDE pick up desktop entry changes now (it would otherwise notice them later).
+fn refresh_menu_cache() {
+    let _ = std::process::Command::new("kbuildsycoca6")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}

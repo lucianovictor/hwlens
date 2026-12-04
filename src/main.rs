@@ -29,6 +29,7 @@ fn main() -> eframe::Result {
     let show_summary = std::env::args().any(|a| a == "--summary");
     let show_sysinfo = std::env::args().any(|a| a == "--info");
     let start_minimized = std::env::args().any(|a| a == "--minimized");
+    config::desktop_integration();
 
     let shared = Arc::new(Mutex::new(collect::Shared::new(cfg.interval_ms)));
     let (tray_tx, tray_rx) = std::sync::mpsc::channel();
