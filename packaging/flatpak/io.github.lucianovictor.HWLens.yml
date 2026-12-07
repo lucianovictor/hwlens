@@ -2,8 +2,7 @@
 #   python3 flatpak-cargo-generator.py Cargo.lock -o packaging/flatpak/cargo-sources.json
 #   flatpak-builder --user --install --force-clean build packaging/flatpak/io.github.lucianovictor.HWLens.yml
 #
-# Sandbox limits: the root helper (pkexec) is unavailable, per-process GPU engine usage
-# can't see host processes, and desktop alert notifications are not sent.
+# Sandbox limit: per-engine GPU usage (Render/3D, Video…) can't see host processes.
 app-id: io.github.lucianovictor.HWLens
 runtime: org.freedesktop.Platform
 runtime-version: "25.08"
@@ -29,6 +28,10 @@ finish-args:
   - --filesystem=xdg-run/hwlens:create
   # System tray icon
   - --talk-name=org.kde.StatusNotifierWatcher
+  # Alert notifications
+  - --talk-name=org.freedesktop.Notifications
+  # Root sensors: the helper runs on the host via `flatpak-spawn --host pkexec`
+  - --talk-name=org.freedesktop.Flatpak
 modules:
   - name: hwlens
     buildsystem: simple

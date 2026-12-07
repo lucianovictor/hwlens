@@ -15,8 +15,8 @@
       icon and a detailed system information tree.
     </p>
     <p>
-      The Flatpak version cannot start the root helper, so effective clocks, core VID,
-      RAPL power, full NVMe S.M.A.R.T. and memory module details are not available.
+      Root sensors (effective clocks, core VID, RAPL power, full NVMe S.M.A.R.T. and memory
+      module details) are read by a small helper that runs on the host through pkexec.
     </p>
   </description>
   <launchable type="desktop-id">io.github.lucianovictor.HWLens.desktop</launchable>

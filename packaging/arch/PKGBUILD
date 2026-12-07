@@ -7,7 +7,7 @@ pkgdesc="Hardware information and sensor monitor for Linux, in the style of HWiN
 arch=('x86_64')
 url="https://github.com/lucianovictor/hwlens"
 license=('MIT')
-depends=('gcc-libs' 'glibc' 'polkit' 'libnotify' 'hwdata' 'libxkbcommon' 'wayland' 'libglvnd' 'fontconfig')
+depends=('gcc-libs' 'glibc' 'polkit' 'hwdata' 'libxkbcommon' 'wayland' 'libglvnd' 'fontconfig')
 optdepends=('nvidia-utils: NVIDIA GPU sensors'
             'vulkan-icd-loader: Vulkan rendering (OpenGL is used otherwise)'
             'libxcursor: X11 session support'

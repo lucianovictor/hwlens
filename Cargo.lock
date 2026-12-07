@@ -1587,6 +1587,7 @@ dependencies = [
  "nvml-wrapper",
  "serde",
  "serde_json",
+ "zbus",
 ]
 
 [[package]]

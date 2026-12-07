@@ -9,7 +9,6 @@ pkgbase = hwlens
 	depends = gcc-libs
 	depends = glibc
 	depends = polkit
-	depends = libnotify
 	depends = hwdata
 	depends = libxkbcommon
 	depends = wayland

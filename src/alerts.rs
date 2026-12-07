@@ -29,16 +29,35 @@ pub fn evaluate(model: &Model, alerts: &BTreeMap<String, Alert>, firing: &mut BT
     }
 }
 
+/// Sends a desktop notification over D-Bus (org.freedesktop.Notifications), in the
+/// background so a slow notification daemon never stalls polling. Works inside Flatpak.
 fn notify(title: &str, body: &str) {
-    let _ = std::process::Command::new("notify-send")
-        .args(["--app-name=HWLens", "--icon=dialog-warning", "--urgency=critical", title, body])
-        .spawn()
-        .map(|mut c| std::thread::spawn(move || c.wait()));
+    let (title, body) = (title.to_string(), body.to_string());
+    std::thread::spawn(move || {
+        static BUS: std::sync::OnceLock<Option<zbus::blocking::Connection>> = std::sync::OnceLock::new();
+        let Some(conn) = BUS.get_or_init(|| zbus::blocking::Connection::session().ok()) else { return };
+        let hints = std::collections::HashMap::from([("urgency", zbus::zvariant::Value::U8(2))]);
+        let _ = conn.call_method(
+            Some("org.freedesktop.Notifications"),
+            "/org/freedesktop/Notifications",
+            Some("org.freedesktop.Notifications"),
+            "Notify",
+            &("HWLens", 0u32, "dialog-warning", title.as_str(), body.as_str(), Vec::<&str>::new(), hints, -1i32),
+        );
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Shows a real notification: `cargo test -- --ignored notification`
+    #[test]
+    #[ignore]
+    fn notification() {
+        notify("⚠ HWLens test", "Desktop notification over D-Bus");
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
 
     #[test]
     fn range() {

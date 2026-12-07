@@ -78,9 +78,9 @@ sudo packaging/install-files.sh hwlens / /usr/local
 flatpak install --user HWLens-*-x86_64.flatpak
 ```
 
-The sandbox limits what HWLens can see: **root sensors are not available** (no effective clocks, core
-VID, RAPL power, full NVMe S.M.A.R.T. or memory module details), per-engine GPU usage can't see host
-processes, and alert notifications are not sent. Prefer the native package or the AppImage.
+Everything works except per-engine GPU usage (Render/3D, Video…), which can't see host processes from
+the sandbox. Root sensors run the helper on the host (`flatpak-spawn --host pkexec`), so the Flatpak
+needs the `org.freedesktop.Flatpak` permission: it is not a strict sandbox.
 
 ## Build & run
 

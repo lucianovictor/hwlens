@@ -19,3 +19,5 @@ libc = "0.2"
 nvml-wrapper = "0.13"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+# Same version ksni pulls in; used for desktop notifications
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
