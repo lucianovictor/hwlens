@@ -60,10 +60,10 @@ pub fn cpu_model_name() -> String {
 fn clean_cpu_name(raw: &str) -> String {
     let mut s = raw.replace("(R)", "").replace("(TM)", "").replace("(tm)", "");
     // "12th Gen Intel Core i5" -> "Intel Core i5"
-    if let Some(pos) = s.find(" Gen ") {
-        if s[..pos].chars().next().is_some_and(|c| c.is_ascii_digit()) {
-            s = s[pos + 5..].to_string();
-        }
+    if let Some(pos) = s.find(" Gen ")
+        && s[..pos].chars().next().is_some_and(|c| c.is_ascii_digit())
+    {
+        s = s[pos + 5..].to_string();
     }
     for suffix in [" CPU", " Processor"] {
         if let Some(p) = s.find(suffix) {
@@ -74,8 +74,11 @@ fn clean_cpu_name(raw: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Reads /proc/stat: returns map cpu index -> (busy, total), plus aggregate.
-fn read_proc_stat() -> (Vec<(usize, u64, u64)>, Option<(u64, u64)>) {
+/// (cpu index, busy jiffies, total jiffies)
+type CpuTimes = (usize, u64, u64);
+
+/// Reads /proc/stat: returns per-cpu (index, busy, total), plus the aggregate (busy, total).
+fn read_proc_stat() -> (Vec<CpuTimes>, Option<(u64, u64)>) {
     let text = std::fs::read_to_string("/proc/stat").unwrap_or_default();
     let mut per = Vec::new();
     let mut total = None;
@@ -169,10 +172,10 @@ impl Cpu {
                 }
                 if label.starts_with("Package id") || label == "Tctl" || label == "Tdie" {
                     package_temp.get_or_insert(input);
-                } else if let Some(id) = label.strip_prefix("Core ").and_then(|n| n.parse::<u64>().ok()) {
-                    if let Some(c) = cores.iter_mut().find(|c| c.core_id == id) {
-                        c.temp_path = Some(input);
-                    }
+                } else if let Some(id) = label.strip_prefix("Core ").and_then(|n| n.parse::<u64>().ok())
+                    && let Some(c) = cores.iter_mut().find(|c| c.core_id == id)
+                {
+                    c.temp_path = Some(input);
                 }
             }
         }
@@ -293,7 +296,7 @@ impl Cpu {
         let temps: Vec<Option<f64>> = self
             .cores
             .iter()
-            .map(|c| c.temp_path.as_ref().and_then(|p| read_f64(p)).map(|v| v / 1000.0))
+            .map(|c| c.temp_path.as_ref().and_then(read_f64).map(|v| v / 1000.0))
             .collect();
         for (c, t) in self.cores.iter().zip(&temps) {
             if c.temp_path.is_some() {
@@ -310,7 +313,7 @@ impl Cpu {
                 }
             }
         }
-        let pkg = self.package_temp.as_ref().and_then(|p| read_f64(p)).map(|v| v / 1000.0);
+        let pkg = self.package_temp.as_ref().and_then(read_f64).map(|v| v / 1000.0);
         if self.package_temp.is_some() {
             d.push("pkg", "CPU Package", Unit::Celsius, pkg);
         }

@@ -463,10 +463,10 @@ pub fn gather(dmi: Option<&[u8]>, nvidia: &[String]) -> Node {
             n.section("NVMe");
             n.p("Transport", read_str(c.join("transport")).unwrap_or_default());
             n.p("Queue Count", read_str(c.join("queue_count")).unwrap_or_default());
-            if let Ok(pci) = std::fs::canonicalize(c.join("device")) {
-                if let (Some(s), Some(w)) = (read_str(pci.join("current_link_speed")), read_str(pci.join("current_link_width"))) {
-                    n.p("PCIe Link", format!("{s} x{w}"));
-                }
+            if let Ok(pci) = std::fs::canonicalize(c.join("device"))
+                && let (Some(s), Some(w)) = (read_str(pci.join("current_link_speed")), read_str(pci.join("current_link_width")))
+            {
+                n.p("PCIe Link", format!("{s} x{w}"));
             }
         }
         let parts: Vec<String> = list_dir(&b).iter().map(|p| file_name(p)).filter(|p| p.starts_with(&d.dev)).collect();
@@ -484,27 +484,27 @@ pub fn gather(dmi: Option<&[u8]>, nvidia: &[String]) -> Node {
     // Audio
     let mut audio = Node::new("🔊", "Audio");
     for line in std::fs::read_to_string("/proc/asound/cards").unwrap_or_default().lines() {
-        if let Some((idx, rest)) = line.trim_start().split_once(' ') {
-            if idx.parse::<u32>().is_ok() {
-                let name = rest.split_once("]: ").map(|(_, r)| r.trim()).unwrap_or(rest).to_string();
-                let mut n = Node::new("🔊", name.clone());
-                n.p("Sound Card", name);
-                n.p("Card Index", idx);
-                if let Ok(d) = std::fs::canonicalize(format!("/sys/class/sound/card{idx}/device")) {
-                    if d.join("vendor").exists() {
-                        n.p("Controller", pci_name(&d).unwrap_or_default());
-                    }
-                }
-                let codecs: Vec<String> = list_dir(format!("/proc/asound/card{idx}"))
-                    .iter()
-                    .filter(|p| file_name(p).starts_with("codec#"))
-                    .filter_map(|p| std::fs::read_to_string(p).ok()?.lines().next().map(|l| l.trim_start_matches("Codec: ").to_string()))
-                    .collect();
-                for c in codecs {
-                    n.p("Codec", c);
-                }
-                audio.children.push(n);
+        if let Some((idx, rest)) = line.trim_start().split_once(' ')
+            && idx.parse::<u32>().is_ok()
+        {
+            let name = rest.split_once("]: ").map(|(_, r)| r.trim()).unwrap_or(rest).to_string();
+            let mut n = Node::new("🔊", name.clone());
+            n.p("Sound Card", name);
+            n.p("Card Index", idx);
+            if let Ok(d) = std::fs::canonicalize(format!("/sys/class/sound/card{idx}/device"))
+                && d.join("vendor").exists()
+            {
+                n.p("Controller", pci_name(&d).unwrap_or_default());
             }
+            let codecs: Vec<String> = list_dir(format!("/proc/asound/card{idx}"))
+                .iter()
+                .filter(|p| file_name(p).starts_with("codec#"))
+                .filter_map(|p| std::fs::read_to_string(p).ok()?.lines().next().map(|l| l.trim_start_matches("Codec: ").to_string()))
+                .collect();
+            for c in codecs {
+                n.p("Codec", c);
+            }
+            audio.children.push(n);
         }
     }
     root.children.push(audio);

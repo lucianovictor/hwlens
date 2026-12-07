@@ -193,11 +193,11 @@ pub fn spawn(shared: SharedRef, repaint: eframe::egui::Context, tray_tx: Sender<
                     s.model.apply(out);
                     s.model.last_poll_ms = poll_ms;
                     let Shared { model, logger, log_error, alerts, firing, tray_main, tray_items, widget_items, .. } = &mut *s;
-                    if let Some(l) = logger {
-                        if let Err(e) = l.write_row(model) {
-                            *log_error = Some(e.to_string());
-                            *logger = None;
-                        }
+                    if let Some(l) = logger
+                        && let Err(e) = l.write_row(model)
+                    {
+                        *log_error = Some(e.to_string());
+                        *logger = None;
                     }
                     crate::alerts::evaluate(model, alerts, firing);
                     tray.sync(model, *tray_main, tray_items, firing);

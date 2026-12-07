@@ -140,21 +140,21 @@ impl App {
                                 if c == 0 {
                                     first = Some((ui.max_rect().left_center(), ui.clip_rect()));
                                 }
-                                if c == 6 {
-                                    if let Some((pos, clip)) = first {
-                                        let clip = egui::Rect::from_x_y_ranges(table_clip.x_range(), clip.y_range());
-                                        let mut painter = ui.painter().clone();
-                                        painter.set_clip_rect(clip);
-                                        let arrow = if collapsed { icons::CARET_RIGHT } else { icons::CARET_DOWN };
-                                        painter.text(pos, egui::Align2::LEFT_CENTER, arrow, egui::FontId::proportional(12.0), pal.accent);
-                                        painter.text(
-                                            pos + egui::vec2(18.0, 0.0),
-                                            egui::Align2::LEFT_CENTER,
-                                            format!("{} {}", group_icon(&g.id), g.name),
-                                            theme::semibold(13.0),
-                                            pal.text,
-                                        );
-                                    }
+                                if c == 6
+                                    && let Some((pos, clip)) = first
+                                {
+                                    let clip = egui::Rect::from_x_y_ranges(table_clip.x_range(), clip.y_range());
+                                    let mut painter = ui.painter().clone();
+                                    painter.set_clip_rect(clip);
+                                    let arrow = if collapsed { icons::CARET_RIGHT } else { icons::CARET_DOWN };
+                                    painter.text(pos, egui::Align2::LEFT_CENTER, arrow, egui::FontId::proportional(12.0), pal.accent);
+                                    painter.text(
+                                        pos + egui::vec2(18.0, 0.0),
+                                        egui::Align2::LEFT_CENTER,
+                                        format!("{} {}", group_icon(&g.id), g.name),
+                                        theme::semibold(13.0),
+                                        pal.text,
+                                    );
                                 }
                             });
                         }
@@ -244,23 +244,23 @@ impl App {
             });
         drop(s);
 
-        if let Some(id) = toggle_group {
-            if !self.cfg.collapsed.remove(&id) {
-                self.cfg.collapsed.insert(id);
-            }
+        if let Some(id) = toggle_group
+            && !self.cfg.collapsed.remove(&id)
+        {
+            self.cfg.collapsed.insert(id);
         }
-        if let Some(id) = open_graph {
-            if !self.graphs.contains(&id) {
-                self.graphs.push(id);
-            }
+        if let Some(id) = open_graph
+            && !self.graphs.contains(&id)
+        {
+            self.graphs.push(id);
         }
         if select.is_some() {
             self.selected = select;
         }
-        if let Some(id) = hide {
-            if !self.cfg.hidden.remove(&id) {
-                self.cfg.hidden.insert(id);
-            }
+        if let Some(id) = hide
+            && !self.cfg.hidden.remove(&id)
+        {
+            self.cfg.hidden.insert(id);
         }
         if rename.is_some() {
             self.rename = rename;

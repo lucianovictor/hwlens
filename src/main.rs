@@ -18,6 +18,10 @@ fn main() -> eframe::Result {
         helper::run_helper();
     }
     let cfg = config::Config::load();
+    if std::env::args().any(|a| a == "--bench" || a == "--dump") {
+        // Terminal modes: exit quietly when piped into `head` etc. instead of panicking on EPIPE.
+        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+    }
     if std::env::args().any(|a| a == "--bench") {
         bench();
         return Ok(());

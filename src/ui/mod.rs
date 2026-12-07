@@ -300,10 +300,10 @@ impl eframe::App for App {
         self.alert_window(&ctx);
 
         if self.cfg != self.saved_cfg {
-            if self.cfg.autostart != self.saved_cfg.autostart {
-                if let Err(e) = crate::config::set_autostart(self.cfg.autostart) {
-                    self.status = Some(format!("Autostart: {e}"));
-                }
+            if self.cfg.autostart != self.saved_cfg.autostart
+                && let Err(e) = crate::config::set_autostart(self.cfg.autostart)
+            {
+                self.status = Some(format!("Autostart: {e}"));
             }
             self.cfg.save();
             self.saved_cfg = self.cfg.clone();

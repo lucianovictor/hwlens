@@ -20,7 +20,7 @@ pub fn list_dir(p: impl AsRef<Path>) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = fs::read_dir(p)
         .map(|rd| rd.flatten().map(|e| e.path()).collect())
         .unwrap_or_default();
-    v.sort_by(|a, b| natural_key(a).cmp(&natural_key(b)));
+    v.sort_by_key(|a| natural_key(a));
     v
 }
 
@@ -92,10 +92,10 @@ fn pci_ids() -> &'static PciIds {
                 if rest.starts_with('\t') {
                     continue; // subsystem
                 }
-                if let (Some(v), Some((id, name))) = (vendor, rest.split_once("  ")) {
-                    if let Ok(d) = u16::from_str_radix(id, 16) {
-                        ids.devices.insert((v, d), name.to_string());
-                    }
+                if let (Some(v), Some((id, name))) = (vendor, rest.split_once("  "))
+                    && let Ok(d) = u16::from_str_radix(id, 16)
+                {
+                    ids.devices.insert((v, d), name.to_string());
                 }
             } else if let Some((id, name)) = line.split_once("  ") {
                 vendor = u16::from_str_radix(id, 16).ok();

@@ -105,6 +105,7 @@ fn nice_step(x: f64) -> f64 {
 }
 
 /// Draws one series as a line with a gradient area under it.
+#[allow(clippy::too_many_arguments)]
 fn draw_series(painter: &egui::Painter, rect: Rect, pts: &[[f64; 2]], t0: f64, t1: f64, (lo, hi): (f64, f64), color: Color32, fill: bool, width: f32) {
     if pts.len() < 2 {
         return;
@@ -145,6 +146,7 @@ pub fn sparkline(ui: &mut egui::Ui, size: Vec2, pts: &[[f64; 2]], color: Color32
 }
 
 /// Multi-series area chart with light grid, optional legend on the right.
+#[allow(clippy::too_many_arguments)]
 pub fn chart(
     ui: &mut egui::Ui,
     p: &Pal,

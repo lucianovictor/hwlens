@@ -471,10 +471,10 @@ impl App {
             ui.add_space(12.0);
         }
         drop(s);
-        if let Some(id) = open_graph {
-            if !self.graphs.contains(&id) {
-                self.graphs.push(id);
-            }
+        if let Some(id) = open_graph
+            && !self.graphs.contains(&id)
+        {
+            self.graphs.push(id);
         }
     }
 

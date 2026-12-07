@@ -44,7 +44,7 @@ impl CsvLogger {
         }
         writeln!(self.out, "{}", row.join(","))?;
         self.rows += 1;
-        if self.rows % 10 == 0 {
+        if self.rows.is_multiple_of(10) {
             self.out.flush()?;
         }
         Ok(())
