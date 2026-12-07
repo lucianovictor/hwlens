@@ -21,4 +21,5 @@ cp assets/hwlens-256.png "$appdir/hwlens.png"
 ln -s hwlens.png "$appdir/.DirIcon"
 
 mkdir -p "$out"
-ARCH=x86_64 VERSION=$version "$tool" --no-appstream "$appdir" "$out/HWLens-$version-x86_64.AppImage"
+# $tool is unquoted on purpose: it may carry flags (e.g. --appimage-extract-and-run)
+ARCH=x86_64 VERSION=$version $tool --no-appstream "$appdir" "$out/HWLens-$version-x86_64.AppImage"
