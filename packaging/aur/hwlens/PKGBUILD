@@ -17,7 +17,7 @@ optdepends=('nvidia-utils: NVIDIA GPU sensors'
 makedepends=('cargo')
 options=('!lto' '!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('401e5d7fa7247e37870d26853f0130a44a3db0458e7cc810a0a290f3682e7834')
 
 prepare() {
   cd "$pkgname-$pkgver"
