@@ -1,0 +1,4 @@
+#!/bin/sh
+# HWLens reads $APPIMAGE to relaunch itself (autostart, root helper via pkexec).
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/usr/bin/hwlens" "$@"

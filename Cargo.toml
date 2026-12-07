@@ -2,6 +2,10 @@
 name = "hwlens"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
+description = "Hardware information and sensor monitor for Linux, in the style of HWiNFO64"
+license = "MIT"
+repository = "https://github.com/lucianovictor/hwlens"
 
 [dependencies]
 ab_glyph = "0.2"

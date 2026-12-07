@@ -202,7 +202,8 @@ pub struct HelperClient {
 impl HelperClient {
     /// Starts the helper through pkexec. Blocks until the user authenticates.
     pub fn start() -> Result<Self, String> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        // pkexec runs a host program as root; a Flatpak's binary isn't one.
+        let exe = crate::platform::launcher().ok_or("root sensors are not available in the Flatpak version")?;
         let mut child = Command::new("pkexec")
             .arg(exe)
             .arg("--helper")

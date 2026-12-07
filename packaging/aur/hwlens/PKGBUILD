@@ -1,0 +1,38 @@
+# Maintainer: Luciano Victor
+pkgname=hwlens
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Hardware information and sensor monitor for Linux, in the style of HWiNFO64"
+arch=('x86_64')
+url="https://github.com/lucianovictor/hwlens"
+license=('MIT')
+depends=('gcc-libs' 'glibc' 'polkit' 'libnotify' 'hwdata' 'libxkbcommon' 'wayland' 'libglvnd' 'fontconfig')
+optdepends=('nvidia-utils: NVIDIA GPU sensors'
+            'vulkan-icd-loader: Vulkan rendering (OpenGL is used otherwise)'
+            'libxcursor: X11 session support'
+            'libxi: X11 session support'
+            'plasma-workspace: HWLens Sensors Plasma widget'
+            'inter-font: UI font (falls back to Noto Sans)'
+            'ttf-jetbrains-mono: metrics font')
+makedepends=('cargo')
+options=('!lto' '!debug')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  packaging/install-files.sh target/release/hwlens "$pkgdir"
+}

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --locked --release -- -D warnings
+      - run: cargo build --locked --release
+      - name: Smoke test
+        run: ./target/release/hwlens --dump | head -20
+
+  arch-package:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install build tools
+        run: pacman -Syu --noconfirm --needed base-devel git rust
+      - uses: actions/checkout@v7
+      - name: makepkg
+        run: |
+          useradd -m builder
+          chown -R builder .
+          cd packaging/arch
+          sudo -u builder makepkg --noconfirm --nodeps
+          tar tf hwlens-*.pkg.tar.zst | grep -q usr/bin/hwlens

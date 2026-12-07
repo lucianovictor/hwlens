@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.lucianovictor.HWLens</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>HWLens</name>
+  <summary>Hardware information and sensor monitor</summary>
+  <developer id="io.github.lucianovictor">
+    <name>Luciano Victor</name>
+  </developer>
+  <description>
+    <p>
+      A HWiNFO64-style hardware monitor: every sensor grouped by device with current,
+      minimum, maximum and average values, graphs, alerts, CSV logging, a system tray
+      icon and a detailed system information tree.
+    </p>
+    <p>
+      The Flatpak version cannot start the root helper, so effective clocks, core VID,
+      RAPL power, full NVMe S.M.A.R.T. and memory module details are not available.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.lucianovictor.HWLens.desktop</launchable>
+  <url type="homepage">https://github.com/lucianovictor/hwlens</url>
+  <url type="bugtracker">https://github.com/lucianovictor/hwlens/issues</url>
+  <categories>
+    <category>System</category>
+    <category>Monitor</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-07"/>
+  </releases>
+</component>

@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  binary:
+    # Oldest supported Ubuntu: the binary links against its glibc (2.35)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked --release
+      - name: Tarball
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          d=hwlens-$v-x86_64-linux
+          mkdir -p dist "$d/packaging"
+          cp target/release/hwlens README.md LICENSE "$d/"
+          cp -r assets plasmoid "$d/"
+          cp packaging/install-files.sh "$d/packaging/"
+          tar czf "dist/$d.tar.gz" "$d"
+      - name: AppImage
+        run: |
+          sudo apt-get update && sudo apt-get install -y desktop-file-utils
+          curl -sSLo appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          APPIMAGETOOL="$PWD/appimagetool --appimage-extract-and-run" \
+            packaging/appimage/build-appimage.sh target/release/hwlens "${GITHUB_REF_NAME#v}" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binary
+          path: dist/*
+
+  flatpak:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - name: Vendor Cargo sources
+        run: |
+          curl -sSLo /tmp/flatpak-cargo-generator.py \
+            https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
+          python3 -m pip install --break-system-packages tomlkit aiohttp 2>/dev/null \
+            || python3 -m pip install tomlkit aiohttp
+          python3 /tmp/flatpak-cargo-generator.py Cargo.lock -o packaging/flatpak/cargo-sources.json
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: HWLens-${{ github.ref_name }}-x86_64.flatpak
+          manifest-path: packaging/flatpak/io.github.lucianovictor.HWLens.yml
+          cache-key: flatpak-builder-${{ github.sha }}
+          upload-artifact: false
+      - run: mkdir -p dist && mv HWLens-*.flatpak dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: flatpak
+          path: dist/*
+
+  release:
+    needs: [binary, flatpak]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum * > SHA256SUMS
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true

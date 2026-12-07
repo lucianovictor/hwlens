@@ -39,7 +39,14 @@ A HWiNFO64-style hardware sensor monitor for Linux, written in Rust with egui.
 - Settings: scan interval (100 ms – 10 s), light/dark theme, font size, hidden sensors, log folder.
   Saved to `~/.config/hwlens/config.json`
 
-## Install (Arch / CachyOS)
+## Install
+
+Downloads are on the [Releases](https://github.com/lucianovictor/hwlens/releases) page.
+
+### Arch / CachyOS
+
+From the AUR: `hwlens` (latest release) or `hwlens-git` (latest commit), e.g. `paru -S hwlens`.
+Or build from this source tree:
 
 ```sh
 cd packaging/arch && makepkg -si
@@ -48,6 +55,32 @@ cd packaging/arch && makepkg -si
 This installs `/usr/bin/hwlens`, the menu entry and icon, the polkit policy (password asked once per
 session, with a HWLens-specific message) and the Plasma widget. If you installed the widget by hand
 before, remove that copy: `kpackagetool6 -t Plasma/Applet -r org.hwlens.sensors`.
+
+### AppImage (any distro)
+
+```sh
+chmod +x HWLens-*-x86_64.AppImage && ./HWLens-*-x86_64.AppImage
+```
+
+Everything works, including root sensors (pkexec shows its generic password prompt). The Plasma widget
+is not included; install it from the source tree (see below).
+
+### Binary tarball
+
+```sh
+tar xf hwlens-*-x86_64-linux.tar.gz && cd hwlens-*-x86_64-linux
+sudo packaging/install-files.sh hwlens / /usr/local
+```
+
+### Flatpak
+
+```sh
+flatpak install --user HWLens-*-x86_64.flatpak
+```
+
+The sandbox limits what HWLens can see: **root sensors are not available** (no effective clocks, core
+VID, RAPL power, full NVMe S.M.A.R.T. or memory module details), per-engine GPU usage can't see host
+processes, and alert notifications are not sent. Prefer the native package or the AppImage.
 
 ## Build & run
 
@@ -79,6 +112,10 @@ readable for normal users permanently with:
 ```sh
 ./install-permissions.sh
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
 
 ## Credits
 

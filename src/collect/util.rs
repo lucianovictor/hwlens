@@ -76,7 +76,13 @@ fn pci_ids() -> &'static PciIds {
     static IDS: OnceLock<PciIds> = OnceLock::new();
     IDS.get_or_init(|| {
         let mut ids = PciIds { vendors: HashMap::new(), devices: HashMap::new() };
-        let text = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids"]
+        let text = [
+            "/usr/share/hwdata/pci.ids",
+            "/usr/share/misc/pci.ids",
+            // Host OS files, visible inside Flatpak with --filesystem=host-os
+            "/run/host/usr/share/hwdata/pci.ids",
+            "/run/host/usr/share/misc/pci.ids",
+        ]
             .iter()
             .find_map(|p| fs::read_to_string(p).ok())
             .unwrap_or_default();

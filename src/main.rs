@@ -4,6 +4,7 @@ mod config;
 mod helper;
 mod logger;
 mod model;
+mod platform;
 mod summary;
 mod sysinfo;
 mod tray;
@@ -41,7 +42,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("HWLens — Sensor Status")
-            .with_app_id("hwlens")
+            .with_app_id(platform::app_id())
             .with_inner_size(debug_window_size().unwrap_or([1280.0, 820.0]))
             .with_min_inner_size([900.0, 560.0])
             .with_icon(Arc::new(eframe::icon_data::from_png_bytes(include_bytes!("../assets/hwlens-256.png")).expect("bundled icon"))),

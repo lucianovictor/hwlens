@@ -106,7 +106,10 @@ impl Config {
 
 /// Creates or removes ~/.config/autostart/hwlens.desktop.
 pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
+    // Inside Flatpak XDG_CONFIG_HOME points into ~/.var/app; autostart lives in the host's ~/.config.
+    let flatpak = crate::platform::packaging() == crate::platform::Packaging::Flatpak;
     let dir = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|_| !flatpak)
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
         .unwrap_or_default()
@@ -118,13 +121,13 @@ pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
             _ => Ok(()),
         };
     }
-    let exe = std::env::current_exe()?;
+    let exec = crate::platform::exec_line().ok_or_else(|| std::io::Error::other("cannot locate the HWLens executable"))?;
     std::fs::create_dir_all(&dir)?;
     std::fs::write(
         file,
         format!(
-            "[Desktop Entry]\nType=Application\nName=HWLens\nComment=Hardware sensor monitor\nExec=\"{}\" --minimized\nIcon=hwlens\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
-            exe.display()
+            "[Desktop Entry]\nType=Application\nName=HWLens\nComment=Hardware sensor monitor\nExec={exec} --minimized\nIcon={icon}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+            icon = crate::platform::app_id(),
         ),
     )
 }
@@ -138,6 +141,10 @@ const GENERATED_MARK: &str = "X-HWLens-Generated=true";
 /// KDE/GNOME show the HWLens icon. With the package installed, remove that copy so it
 /// doesn't shadow the system entry.
 pub fn desktop_integration() {
+    // Flatpak exports its own desktop entry and icons.
+    if crate::platform::packaging() == crate::platform::Packaging::Flatpak {
+        return;
+    }
     let Some(data) = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
@@ -155,13 +162,13 @@ pub fn desktop_integration() {
         }
         return;
     }
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Some(exec) = crate::platform::exec_line() else { return };
     // Never overwrite an entry the user wrote by hand.
     if entry.exists() && !ours() {
         return;
     }
     let desktop = include_str!("../assets/hwlens.desktop")
-        .replace("Exec=hwlens", &format!("Exec=\"{}\"", exe.display()))
+        .replace("Exec=hwlens", &format!("Exec={exec}"))
         .replacen("[Desktop Entry]\n", &format!("[Desktop Entry]\n{GENERATED_MARK}\n"), 1);
     let icons = data.join("icons/hicolor");
     let files: [(PathBuf, &[u8]); 4] = [
