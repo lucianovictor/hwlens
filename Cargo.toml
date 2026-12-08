@@ -1,6 +1,6 @@
 [package]
 name = "hwlens"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.88"
 description = "Hardware information and sensor monitor for Linux, in the style of HWiNFO64"

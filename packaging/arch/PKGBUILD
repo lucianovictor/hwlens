@@ -1,7 +1,7 @@
 # Builds HWLens from this source tree:  cd packaging/arch && makepkg -si
 # (The AUR packages are in packaging/aur.)
 pkgname=hwlens
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="Hardware information and sensor monitor for Linux, in the style of HWiNFO64"
 arch=('x86_64')

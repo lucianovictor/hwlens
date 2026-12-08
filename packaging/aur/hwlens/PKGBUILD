@@ -1,6 +1,6 @@
 # Maintainer: Luciano Victor
 pkgname=hwlens
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="Hardware information and sensor monitor for Linux, in the style of HWiNFO64"
 arch=('x86_64')

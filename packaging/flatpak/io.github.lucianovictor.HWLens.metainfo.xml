@@ -28,6 +28,17 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.2" date="2026-12-08">
+      <description>
+        <p>Reliability fixes:</p>
+        <ul>
+          <li>An invalid config file is kept as a backup instead of being overwritten, and settings are saved atomically</li>
+          <li>Out-of-range scan intervals and font sizes from hand-edited configs are corrected</li>
+          <li>No more bogus CPU power spikes when the RAPL energy counter wraps around</li>
+          <li>Invalid readings no longer show up as "inf" or distort averages</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-07"/>
     <release version="0.1.0" date="2026-12-07"/>
   </releases>
