@@ -167,8 +167,10 @@ impl Sensor {
     }
 
     fn update(&mut self, value: Option<f64>, t: f64) {
+        // inf/NaN (e.g. a rate over a zero interval) would show as "inf" and poison the average.
+        let value = value.filter(|v| v.is_finite());
         self.value = value;
-        if let Some(v) = value.filter(|v| v.is_finite()) {
+        if let Some(v) = value {
             self.min = Some(self.min.map_or(v, |m| m.min(v)));
             self.max = Some(self.max.map_or(v, |m| m.max(v)));
             self.sum += v;
@@ -272,5 +274,45 @@ mod tests {
         assert_eq!(Unit::Watt.format_axis(3.0), "3 W");
         assert_eq!(Unit::Celsius.format_axis(25.0), "25 °C");
         assert_eq!(Unit::MB.format_axis(1500.0), "1,500 MB");
+        assert_eq!(Unit::Celsius.format(-0.2), "0 °C", "no negative zero");
+        assert_eq!(Unit::Count.format(1000.0), "1,000");
+    }
+
+    fn poll(m: &mut Model, v: Option<f64>) {
+        let mut g = GroupReading::new("g", "Group");
+        g.push("s", "Sensor", Unit::Watt, v);
+        m.apply(vec![g]);
+    }
+
+    #[test]
+    fn statistics() {
+        let mut m = Model::new();
+        for v in [Some(10.0), None, Some(30.0), Some(f64::NAN), Some(f64::INFINITY), Some(20.0)] {
+            poll(&mut m, v);
+        }
+        let s = m.find("g/s").unwrap();
+        assert_eq!((s.value, s.min, s.max, s.avg()), (Some(20.0), Some(10.0), Some(30.0), Some(20.0)));
+        assert_eq!(s.history.len(), 3);
+        assert_eq!(m.groups.len(), 1);
+        assert_eq!(m.groups[0].sensors.len(), 1);
+
+        poll(&mut m, Some(f64::NAN));
+        assert_eq!(m.find("g/s").unwrap().value, None);
+
+        m.reset();
+        poll(&mut m, Some(5.0));
+        let s = m.find("g/s").unwrap();
+        assert_eq!((s.min, s.max, s.avg()), (Some(5.0), Some(5.0), Some(5.0)));
+    }
+
+    #[test]
+    fn history_is_bounded() {
+        let mut m = Model::new();
+        for i in 0..HISTORY_LEN + 10 {
+            poll(&mut m, Some(i as f64));
+        }
+        let h = &m.find("g/s").unwrap().history;
+        assert_eq!(h.len(), HISTORY_LEN);
+        assert_eq!(h.front().unwrap()[1], 10.0);
     }
 }

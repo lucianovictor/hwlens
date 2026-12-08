@@ -32,7 +32,7 @@ struct Rapl {
     zone: String, // e.g. "intel-rapl:0"
     energy: PathBuf,
     readable: bool,
-    max_range: u64,
+    max_range: Option<u64>,
     prev: Option<(u64, Instant)>,
 }
 
@@ -79,7 +79,10 @@ type CpuTimes = (usize, u64, u64);
 
 /// Reads /proc/stat: returns per-cpu (index, busy, total), plus the aggregate (busy, total).
 fn read_proc_stat() -> (Vec<CpuTimes>, Option<(u64, u64)>) {
-    let text = std::fs::read_to_string("/proc/stat").unwrap_or_default();
+    parse_proc_stat(&std::fs::read_to_string("/proc/stat").unwrap_or_default())
+}
+
+fn parse_proc_stat(text: &str) -> (Vec<CpuTimes>, Option<(u64, u64)>) {
     let mut per = Vec::new();
     let mut total = None;
     for line in text.lines().filter(|l| l.starts_with("cpu")) {
@@ -99,6 +102,12 @@ fn read_proc_stat() -> (Vec<CpuTimes>, Option<(u64, u64)>) {
         }
     }
     (per, total)
+}
+
+/// Energy consumed between two RAPL readings; the counter wraps back to 0 after
+/// `max_range`. `None` when it went backwards and the range is unknown.
+fn energy_delta(prev: u64, now: u64, max_range: Option<u64>) -> Option<u64> {
+    if now >= prev { Some(now - prev) } else { max_range?.checked_sub(prev)?.checked_add(now) }
 }
 
 fn usage(prev: Option<(u64, u64)>, now: (u64, u64)) -> Option<f64> {
@@ -194,7 +203,7 @@ impl Cpu {
             let energy = zone.join("energy_uj");
             let readable = std::fs::read_to_string(&energy).is_ok();
             rapl_denied |= !readable;
-            let max_range = read_u64(zone.join("max_energy_range_uj")).unwrap_or(u64::MAX);
+            let max_range = read_u64(zone.join("max_energy_range_uj"));
             rapl.push(Rapl { label, zone: file_name(&zone), energy, readable, max_range, prev: None });
         }
 
@@ -383,9 +392,8 @@ impl Cpu {
                 let now = (energy, Instant::now());
                 let w = match (r.prev, now.0) {
                     (Some((pe, pt)), Some(e)) => {
-                        let de = if e >= pe { e - pe } else { e + r.max_range - pe };
                         let dt = now.1.duration_since(pt).as_secs_f64();
-                        (dt > 0.0).then(|| de as f64 / 1e6 / dt)
+                        energy_delta(pe, e, r.max_range).filter(|_| dt > 0.0).map(|de| de as f64 / 1e6 / dt)
                     }
                     _ => None,
                 };
@@ -404,6 +412,38 @@ impl Cpu {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn proc_stat() {
+        let text = "cpu  100 0 50 800 50 0 0 0 0 0\n\
+                    cpu0 60 0 30 400 10 0 0 0 0 0\n\
+                    cpu1 40 0 20 400 40 0 0 0 0 0\n\
+                    intr 12345\nctxt 999\n";
+        let (per, total) = parse_proc_stat(text);
+        assert_eq!(per, vec![(0, 90, 500), (1, 60, 500)]);
+        assert_eq!(total, Some((150, 1000)));
+    }
+
+    #[test]
+    fn usage_percent() {
+        assert_eq!(usage(None, (10, 100)), None);
+        assert_eq!(usage(Some((10, 100)), (10, 100)), None, "no time passed");
+        assert_eq!(usage(Some((0, 0)), (25, 100)), Some(25.0));
+        // Counters going backwards (CPU hotplug) must not underflow.
+        assert_eq!(usage(Some((50, 100)), (40, 200)), Some(0.0));
+    }
+
+    #[test]
+    fn rapl_wraparound() {
+        assert_eq!(energy_delta(100, 250, Some(1000)), Some(150));
+        assert_eq!(energy_delta(900, 50, Some(1000)), Some(150));
+        assert_eq!(energy_delta(100, 250, None), Some(150));
+        // Went backwards with an unknown range: no bogus spike, and no overflow.
+        assert_eq!(energy_delta(10, 5, None), None);
+        assert_eq!(energy_delta(u64::MAX, 5, Some(u64::MAX)), Some(5));
+    }
+
     #[test]
     fn cpu_names() {
         assert_eq!(super::clean_cpu_name("12th Gen Intel(R) Core(TM) i5-12450H"), "Intel Core i5-12450H");

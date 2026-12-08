@@ -6,7 +6,7 @@ use crate::model::{GroupReading, Unit};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Stats {
     rd_sectors: u64,
     rd_ms: u64,
@@ -72,7 +72,10 @@ pub fn list_drives() -> Vec<Drive> {
 }
 
 fn read_diskstats() -> Vec<(String, Stats)> {
-    let text = std::fs::read_to_string("/proc/diskstats").unwrap_or_default();
+    parse_diskstats(&std::fs::read_to_string("/proc/diskstats").unwrap_or_default())
+}
+
+fn parse_diskstats(text: &str) -> Vec<(String, Stats)> {
     text.lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
@@ -127,13 +130,13 @@ impl Storage {
             let first = *d.first.get_or_insert(s);
             let mut g = GroupReading::new(format!("drive-{}", d.dev), format!("Drive: {} ({})", d.model, d.dev));
             let (ra, wa, ta, rr, wr) = match d.prev {
-                Some((p, pt)) => {
+                Some((p, pt)) if now > pt => {
                     let dt = now.duration_since(pt).as_secs_f64();
                     let pct = |a: u64, b: u64| Some(((a.saturating_sub(b)) as f64 / (dt * 1000.0) * 100.0).min(100.0));
                     let rate = |a: u64, b: u64| Some(a.saturating_sub(b) as f64 * 512.0 / 1048576.0 / dt);
                     (pct(s.rd_ms, p.rd_ms), pct(s.wr_ms, p.wr_ms), pct(s.io_ms, p.io_ms), rate(s.rd_sectors, p.rd_sectors), rate(s.wr_sectors, p.wr_sectors))
                 }
-                None => (None, None, None, None, None),
+                _ => (None, None, None, None, None),
             };
             d.prev = Some((s, now));
             g.push("readact", "Read Activity", Unit::Percent, ra);
@@ -146,5 +149,20 @@ impl Storage {
             g.push("writetotal", "Write Total", Unit::MB, mb(s.wr_sectors, first.wr_sectors));
             out.push(g);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diskstats() {
+        let text = " 259       0 nvme0n1 1000 20 80000 500 2000 30 160000 900 0 1200 1400 0 0 0 0 0 0\n\
+                      7       0 loop0 5 0 10\n";
+        let s = parse_diskstats(text);
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].0, "nvme0n1");
+        assert_eq!(s[0].1, Stats { rd_sectors: 80000, rd_ms: 500, wr_sectors: 160000, wr_ms: 900, io_ms: 1200 });
     }
 }

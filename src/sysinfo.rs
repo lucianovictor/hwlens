@@ -216,9 +216,14 @@ fn edid_node(name: &str, edid: &[u8]) -> Option<Node> {
         let hb = u32::from(d[3]) | (u32::from(d[4] & 0x0F) << 8);
         let va = u32::from(d[5]) | (u32::from(d[7] & 0xF0) << 4);
         let vb = u32::from(d[6]) | (u32::from(d[7] & 0x0F) << 8);
-        let hz = f64::from(clock) / f64::from((ha + hb) * (va + vb));
+        let total = (ha + hb) * (va + vb);
         n.section("Preferred Mode");
-        n.p("Resolution", format!("{ha} x {va} @ {hz:.0} Hz"));
+        if total > 0 {
+            let hz = f64::from(clock) / f64::from(total);
+            n.p("Resolution", format!("{ha} x {va} @ {hz:.0} Hz"));
+        } else {
+            n.p("Resolution", format!("{ha} x {va}"));
+        }
         n.p("Pixel Clock", format!("{:.2} MHz", f64::from(clock) / 1e6));
     }
     Some(n)

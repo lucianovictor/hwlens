@@ -80,22 +80,44 @@ fn path() -> PathBuf {
 
 impl Config {
     pub fn load() -> Self {
-        let mut c: Self = std::fs::read_to_string(path()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let p = path();
+        let Ok(text) = std::fs::read_to_string(&p) else { return Self::default() };
+        match Self::parse(&text) {
+            Some(c) => c,
+            None => {
+                // Keep the unreadable file instead of overwriting it on the next save.
+                let bak = p.with_extension("json.bak");
+                eprintln!("hwlens: {} is not valid; using defaults (old file kept as {})", p.display(), bak.display());
+                let _ = std::fs::rename(&p, bak);
+                Self::default()
+            }
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        let mut c: Self = serde_json::from_str(text).ok()?;
         // Configs written before the redesign stored dark=false by default.
         if c.version < 2 {
             c.dark = true;
             c.version = 2;
         }
-        c
+        // Hand-edited values: 0 ms would make the collector spin.
+        c.interval_ms = c.interval_ms.clamp(100, 60_000);
+        c.font_size = if c.font_size.is_finite() { c.font_size.clamp(11.0, 18.0) } else { 13.0 };
+        Some(c)
     }
 
+    /// Writes to a temporary file and renames it, so a crash mid-write never
+    /// leaves a truncated config behind.
     pub fn save(&self) {
         let p = path();
         if let Some(d) = p.parent() {
             let _ = std::fs::create_dir_all(d);
         }
-        if let Ok(s) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(p, s);
+        let Ok(s) = serde_json::to_string_pretty(self) else { return };
+        let tmp = p.with_extension("json.tmp");
+        if std::fs::write(&tmp, s).is_ok() && std::fs::rename(&tmp, &p).is_err() {
+            let _ = std::fs::remove_file(tmp);
         }
     }
 
@@ -198,4 +220,42 @@ fn refresh_menu_cache() {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_fills_defaults_and_migrates() {
+        let c = Config::parse(r#"{"interval_ms": 1000, "dark": false}"#).unwrap();
+        assert_eq!(c.interval_ms, 1000);
+        assert!(c.dark, "pre-v2 configs switch to the dark theme");
+        assert_eq!(c.version, 2);
+        assert_eq!(c.font_size, 13.0);
+
+        let c = Config::parse(r#"{"dark": false, "version": 2}"#).unwrap();
+        assert!(!c.dark, "v2 configs keep the user's theme");
+    }
+
+    #[test]
+    fn parse_clamps_hand_edited_values() {
+        let c = Config::parse(r#"{"interval_ms": 0, "font_size": 99}"#).unwrap();
+        assert_eq!(c.interval_ms, 100);
+        assert_eq!(c.font_size, 18.0);
+    }
+
+    #[test]
+    fn parse_rejects_garbage() {
+        assert!(Config::parse("{\"interval_ms\": ").is_none());
+        assert!(Config::parse(r#"{"interval_ms": "fast"}"#).is_none());
+    }
+
+    #[test]
+    fn alerts_roundtrip() {
+        let mut c = Config::default();
+        c.alerts.insert("cpu0dts/pkg".into(), Alert { above: Some(90.0), ..Default::default() });
+        let back = Config::parse(&serde_json::to_string(&c).unwrap()).unwrap();
+        assert!(back == c);
+    }
 }

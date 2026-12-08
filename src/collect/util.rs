@@ -75,7 +75,6 @@ struct PciIds {
 fn pci_ids() -> &'static PciIds {
     static IDS: OnceLock<PciIds> = OnceLock::new();
     IDS.get_or_init(|| {
-        let mut ids = PciIds { vendors: HashMap::new(), devices: HashMap::new() };
         let text = [
             "/usr/share/hwdata/pci.ids",
             "/usr/share/misc/pci.ids",
@@ -86,6 +85,13 @@ fn pci_ids() -> &'static PciIds {
             .iter()
             .find_map(|p| fs::read_to_string(p).ok())
             .unwrap_or_default();
+        parse_pci_ids(&text)
+    })
+}
+
+fn parse_pci_ids(text: &str) -> PciIds {
+    let mut ids = PciIds { vendors: HashMap::new(), devices: HashMap::new() };
+    {
         let mut vendor: Option<u16> = None;
         for line in text.lines() {
             if line.starts_with('#') || line.is_empty() {
@@ -110,8 +116,8 @@ fn pci_ids() -> &'static PciIds {
                 }
             }
         }
-        ids
-    })
+    }
+    ids
 }
 
 /// Human name of a PCI device from its sysfs directory (vendor/device files).
@@ -152,7 +158,49 @@ mod tests {
     }
 
     #[test]
+    fn cpu_list_edge_cases() {
+        assert_eq!(parse_cpu_list(""), Vec::<usize>::new());
+        assert_eq!(parse_cpu_list("5"), vec![5]);
+        assert_eq!(parse_cpu_list("x,2-a,3"), vec![3]);
+    }
+
+    #[test]
     fn labels() {
         assert_eq!(pretty_label("cpu_fan"), "CPU Fan");
+        assert_eq!(pretty_label("Package id 0"), "Package Id 0");
+        assert_eq!(pretty_label("vrm__temp"), "VRM Temp");
+    }
+
+    #[test]
+    fn natural_order() {
+        let mut v: Vec<PathBuf> = ["hwmon10", "hwmon2", "hwmon1", "card0", "nvme0n1"].iter().map(PathBuf::from).collect();
+        v.sort_by_key(|a| natural_key(a));
+        let names: Vec<_> = v.iter().map(|p| file_name(p)).collect();
+        assert_eq!(names, ["card0", "hwmon1", "hwmon2", "hwmon10", "nvme0n1"]);
+    }
+
+    #[test]
+    fn vendors() {
+        assert_eq!(short_vendor("Intel Corporation"), "Intel");
+        assert_eq!(short_vendor("Advanced Micro Devices, Inc. [AMD/ATI]"), "AMD");
+        assert_eq!(short_vendor("Realtek Semiconductor Co., Ltd."), "Realtek");
+        assert_eq!(short_vendor("NVIDIA Corporation"), "NVIDIA");
+    }
+
+    #[test]
+    fn pci_ids_file() {
+        let text = "# comment\n\
+8086  Intel Corporation\n\
+\t46a6  Alder Lake-P GT2 [Iris Xe Graphics]\n\
+\t\t1043 1e12  some subsystem\n\
+10de  NVIDIA Corporation\n\
+\t25a2  GA107M [GeForce RTX 3050 Mobile]\n\
+C 00  Unclassified device\n\
+\t00  Non-VGA unclassified device\n";
+        let ids = parse_pci_ids(text);
+        assert_eq!(ids.vendors.len(), 2);
+        assert_eq!(ids.devices[&(0x8086, 0x46a6)], "Alder Lake-P GT2 [Iris Xe Graphics]");
+        assert_eq!(ids.devices[&(0x10de, 0x25a2)], "GA107M [GeForce RTX 3050 Mobile]");
+        assert_eq!(ids.devices.len(), 2, "subsystems and classes are skipped");
     }
 }

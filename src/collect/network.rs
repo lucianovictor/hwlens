@@ -16,7 +16,11 @@ pub struct Network {
 }
 
 fn read_netdev() -> Vec<(String, u64, u64)> {
-    let text = std::fs::read_to_string("/proc/net/dev").unwrap_or_default();
+    parse_netdev(&std::fs::read_to_string("/proc/net/dev").unwrap_or_default())
+}
+
+/// (interface, received bytes, transmitted bytes)
+fn parse_netdev(text: &str) -> Vec<(String, u64, u64)> {
     text.lines()
         .skip(2)
         .filter_map(|l| {
@@ -29,7 +33,10 @@ fn read_netdev() -> Vec<(String, u64, u64)> {
 
 /// (link quality 0–70, signal level dBm) from /proc/net/wireless.
 fn read_wireless(iface: &str) -> Option<(f64, f64)> {
-    let text = std::fs::read_to_string("/proc/net/wireless").ok()?;
+    parse_wireless(&std::fs::read_to_string("/proc/net/wireless").ok()?, iface)
+}
+
+fn parse_wireless(text: &str, iface: &str) -> Option<(f64, f64)> {
     let line = text.lines().find(|l| l.trim_start().starts_with(&format!("{iface}:")))?;
     let f: Vec<f64> = line.split_once(':')?.1.split_whitespace().skip(1).take(2).filter_map(|v| v.trim_end_matches('.').parse().ok()).collect();
     Some((*f.first()?, *f.get(1)?))
@@ -56,11 +63,11 @@ impl Network {
             let Some(&(_, rx, tx)) = stats.iter().find(|s| s.0 == n.iface) else { continue };
             let first = *n.first.get_or_insert((rx, tx));
             let (dl, ul) = match n.prev {
-                Some(((prx, ptx), pt)) => {
+                Some(((prx, ptx), pt)) if now > pt => {
                     let dt = now.duration_since(pt).as_secs_f64();
                     (Some(rx.saturating_sub(prx) as f64 / 1024.0 / dt), Some(tx.saturating_sub(ptx) as f64 / 1024.0 / dt))
                 }
-                None => (None, None),
+                _ => (None, None),
             };
             n.prev = Some(((rx, tx), now));
             let mut g = GroupReading::new(format!("net-{}", n.iface), format!("Network: {} ({})", n.name, n.iface));
@@ -74,5 +81,28 @@ impl Network {
             }
             out.push(g);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn netdev() {
+        let text = "Inter-|   Receive                                                |  Transmit\n \
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n\
+    lo:    1000      10    0    0    0     0          0         0     1000      10    0    0    0     0       0          0\n\
+wlan0: 123456789  98765    0    0    0     0          0         0  4567890    3210    0    0    0     0       0          0\n";
+        assert_eq!(parse_netdev(text), vec![("lo".into(), 1000, 1000), ("wlan0".into(), 123_456_789, 4_567_890)]);
+    }
+
+    #[test]
+    fn wireless() {
+        let text = "Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE\n \
+ face | tus | link level noise |  nwid  crypt   frag  retry   misc | beacon | 22\n \
+ wlan0: 0000   58.  -52.  -256        0      0      0      0     12        0\n";
+        assert_eq!(parse_wireless(text, "wlan0"), Some((58.0, -52.0)));
+        assert_eq!(parse_wireless(text, "wlan1"), None);
     }
 }
