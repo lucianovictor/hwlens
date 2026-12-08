@@ -1,6 +1,6 @@
 pkgbase = hwlens
 	pkgdesc = Hardware information and sensor monitor for Linux, in the style of HWiNFO64
-	pkgver = 0.1.1
+	pkgver = 0.1.2
 	pkgrel = 1
 	url = https://github.com/lucianovictor/hwlens
 	arch = x86_64
@@ -23,7 +23,7 @@ pkgbase = hwlens
 	optdepends = ttf-jetbrains-mono: metrics font
 	options = !lto
 	options = !debug
-	source = hwlens-0.1.1.tar.gz::https://github.com/lucianovictor/hwlens/archive/refs/tags/v0.1.1.tar.gz
-	sha256sums = 389bf49a6e7a0d1ac54a9def31a19a928943ccc9689afecbc7da8f97413eed47
+	source = hwlens-0.1.2.tar.gz::https://github.com/lucianovictor/hwlens/archive/refs/tags/v0.1.2.tar.gz
+	sha256sums = 6a3985864b24e799d32fd368d260c60a9293a0ee891bbbd3d8dbda8032619962
 
 pkgname = hwlens
